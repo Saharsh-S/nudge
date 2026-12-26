@@ -9,6 +9,11 @@ import {
   type ProspectSummary,
 } from "../../server/prospectTypes.ts";
 import type { Setup } from "../../server/routes/samples.ts";
+import {
+  type DuplicateMatch,
+  STAGE_LABELS,
+  type TrackerDetail,
+} from "../../server/trackerTypes.ts";
 import { AiErrorNotice } from "./AiErrorNotice.tsx";
 import { agent } from "./agent.ts";
 import { api } from "./api.ts";
@@ -19,19 +24,23 @@ import { Drafting } from "./Drafting.tsx";
 type Props = {
   copied: string;
   setup: Setup;
+  openRequest?: { id: number; nonce: number } | null;
   onConnected: () => Promise<void>;
   onOpenTab: (tab: Tab) => void;
+  onOpenTracker: (id: number) => void;
 };
 /** Text waiting to be searched. `id` is set when adding to someone already saved. */
 type Source = { text: string; edited: boolean; id?: number };
 
 const describe = ({ role, company }: PersonDetails) => [role, company].filter(Boolean).join(" at ");
 
-export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
+export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onOpenTracker }: Props) {
   const { connected } = setup;
   const [recent, setRecent] = useState<ProspectSummary[]>([]);
   const [source, setSource] = useState<Source | null>(null);
   const [prospect, setProspect] = useState<Prospect | null>(null);
+  const [trackerInfo, setTrackerInfo] = useState<TrackerDetail | null>(null);
+  const [pasteDuplicates, setPasteDuplicates] = useState<DuplicateMatch[]>([]);
   const [searching, setSearching] = useState(false);
   const [typing, setTyping] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -56,6 +65,8 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
   function start(next: Source | null) {
     setSource(next);
     setProspect(null);
+    setTrackerInfo(null);
+    setPasteDuplicates([]);
     setTyping(false);
     setWriting(false);
     setRechoosing(false);
@@ -78,22 +89,50 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
     if (source && !source.edited) findButton.current?.focus();
   }, [source]);
 
+  // Checks pasted text for already-saved or already-contacted people.
+  useEffect(() => {
+    if (!source || source.text.trim().length < 4) {
+      setPasteDuplicates([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void api<{ matches: DuplicateMatch[] }>("POST", "/api/tracker/duplicates", {
+        text: source.text,
+        ...(source.id !== undefined && { excludeId: source.id }),
+      })
+        .then(({ matches }) => setPasteDuplicates(matches))
+        .catch(() => {});
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [source]);
+
   async function pasteCopied() {
     const text = await agent!.readCopied();
     if (text) start({ text, edited: false });
     else setError("Nothing is copied yet. Select some text about someone and copy it first.");
   }
 
-  async function open(id: number) {
-    try {
-      const found = await api<Prospect>("GET", `/api/prospects/${id}`);
-      start(null);
-      setProspect(found);
-    } catch (cause) {
-      setError((cause as Error).message);
-    }
-    await loadRecent();
-  }
+  const open = useCallback(
+    async (id: number) => {
+      try {
+        const [found, detail] = await Promise.all([
+          api<Prospect>("GET", `/api/prospects/${id}`),
+          api<TrackerDetail>("GET", `/api/tracker/${id}`).catch(() => null),
+        ]);
+        start(null);
+        setProspect(found);
+        setTrackerInfo(detail);
+      } catch (cause) {
+        setError((cause as Error).message);
+      }
+      await loadRecent();
+    },
+    [loadRecent],
+  );
+
+  useEffect(() => {
+    if (openRequest) void open(openRequest.id);
+  }, [openRequest, open]);
 
   async function find() {
     if (!source) return;
@@ -130,7 +169,12 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
     setError("");
     try {
       await action();
-      setProspect(await api<Prospect>("GET", `/api/prospects/${id}`));
+      const [found, detail] = await Promise.all([
+        api<Prospect>("GET", `/api/prospects/${id}`),
+        api<TrackerDetail>("GET", `/api/tracker/${id}`).catch(() => null),
+      ]);
+      setProspect(found);
+      setTrackerInfo(detail);
       await loadRecent();
       return true;
     } catch (cause) {
@@ -193,6 +237,21 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
         {notices}
         <h2>{source.id ? "Add more about them" : "Who's this?"}</h2>
         <p>I'll look for a real reason to reach out.</p>
+        {pasteDuplicates.length > 0 && (
+          <div className="card warning-card" role="status">
+            <strong>Already in your Tracker</strong>
+            {pasteDuplicates.map((match) => (
+              <p key={match.id} className="note">
+                You already saved <strong>{match.name || "this person"}</strong>
+                {match.company ? ` at ${match.company}` : ""} ({STAGE_LABELS[match.stage]}
+                {match.doNotContact ? " · Do not contact" : ""}).{" "}
+                <button type="button" className="quiet link" onClick={() => onOpenTracker(match.id)}>
+                  View in Tracker
+                </button>
+              </p>
+            ))}
+          </div>
+        )}
         {aiError && <AiErrorNotice error={aiError} onConnected={onConnected} onRetry={() => void find()} />}
         {agent && !connected && !aiError && <ConnectClaude onConnected={() => void onConnected()} />}
         <form
@@ -235,6 +294,8 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
     // Once a reason is picked, the message gets the space.
     const choosing = !chosen || rechoosing;
     const suggested = angles.some((angle) => angle.origin === "ai");
+    const alreadyContacted = trackerInfo !== null && trackerInfo.stage !== "drafting";
+    const duplicates = trackerInfo?.duplicates ?? [];
     return (
       <section>
         {notices}
@@ -244,6 +305,36 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
           onTyping={setTyping}
           onSave={(details) => change(id, () => api("PUT", `/api/prospects/${id}`, details))}
         />
+        {(alreadyContacted || duplicates.length > 0 || prospect.doNotContact) && (
+          <div className={`card ${prospect.doNotContact ? "danger-card" : "warning-card"}`} role="status">
+            {prospect.doNotContact && (
+              <p>
+                <strong>Do not contact:</strong> New drafts and sends are blocked.{" "}
+                <button type="button" className="quiet link" onClick={() => onOpenTracker(id)}>
+                  Manage in Tracker
+                </button>
+              </p>
+            )}
+            {alreadyContacted && trackerInfo && (
+              <p className="note">
+                Already contacted — current stage: <strong>{STAGE_LABELS[trackerInfo.stage]}</strong>.{" "}
+                <button type="button" className="quiet link" onClick={() => onOpenTracker(id)}>
+                  Open history in Tracker
+                </button>
+              </p>
+            )}
+            {duplicates.map((dup) => (
+              <p key={dup.id} className="note">
+                Duplicate contact found: <strong>{dup.name || "Unnamed"}</strong>
+                {dup.company ? ` at ${dup.company}` : ""} ({STAGE_LABELS[dup.stage]}
+                {dup.doNotContact ? " · Do not contact" : ""}).{" "}
+                <button type="button" className="quiet link" onClick={() => onOpenTracker(dup.id)}>
+                  View in Tracker
+                </button>
+              </p>
+            ))}
+          </div>
+        )}
         {suggested || chosen ? (
           <h3>{choosing ? "Why reach out?" : "Your reason"}</h3>
         ) : (
@@ -314,6 +405,9 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
           <button type="button" onClick={() => start(null)}>
             Done
           </button>
+          <button type="button" className="quiet" onClick={() => onOpenTracker(id)}>
+            History
+          </button>
           {suggested && choosing && (
             <button
               type="button"
@@ -367,7 +461,13 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
               <li key={person.id}>
                 <button type="button" onClick={() => void open(person.id)}>
                   <strong>{person.name || "Unnamed person"}</strong>
-                  <span className="note">{person.chosen ? describe(person) : "No reason picked yet"}</span>
+                  <span className="note">
+                    {person.doNotContact
+                      ? "Do not contact"
+                      : person.chosen
+                        ? describe(person)
+                        : "No reason picked yet"}
+                  </span>
                 </button>
               </li>
             ))}

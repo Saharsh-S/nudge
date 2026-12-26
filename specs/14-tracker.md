@@ -18,10 +18,10 @@
 - Charts or imports from other tools
 
 ## Done when
-- [ ] Messages from the trial appear correctly
-- [ ] Every stage change is dated and reversible
-- [ ] Duplicate people are caught
-- [ ] Do not contact is respected everywhere
+- [x] Messages from the trial appear correctly
+- [x] Every stage change is dated and reversible
+- [x] Duplicate people are caught
+- [x] Do not contact is respected everywhere
 
 ## Try it
 1. Update your trial contacts with what happened.

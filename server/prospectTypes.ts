@@ -16,12 +16,13 @@ export type Person = { name: string; role: string; company: string };
 export type Prospect = Person & {
   id: number;
   email: string;
+  doNotContact: boolean;
   sourceText: string;
   sourceUrl: string;
   angles: Angle[];
   drafts: Draft[];
 };
-export type ProspectSummary = Person & { id: number; chosen: boolean };
+export type ProspectSummary = Person & { id: number; chosen: boolean; doNotContact: boolean };
 
 export const MAX_SOURCE_LENGTH = 50_000;
 export const MAX_POINT_LENGTH = 500;

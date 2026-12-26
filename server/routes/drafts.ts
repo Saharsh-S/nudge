@@ -44,6 +44,7 @@ import type { Activity } from "../nextStep.ts";
 import { hideOwnWords, ownSpans, ownSubject, partsAt, restoreOwnWords, type Span } from "../ownWords.ts";
 import { readSamples, readState } from "../profile.ts";
 import { readProspect } from "../prospects.ts";
+import { isDraftDoNotContact } from "../tracker.ts";
 import { privacyAccepted, readAboutMe } from "./samples.ts";
 
 const WriteRequest = z.object({
@@ -171,6 +172,9 @@ export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activi
     if (!privacyAccepted(db)) return c.json({ error: "Read and accept the privacy notice first." }, 400);
     const prospect = readProspect(db, Id.parse(c.req.param("id")));
     if (!prospect) return c.json({ error: GONE }, 404);
+    if (prospect.doNotContact) {
+      return c.json({ error: "This person is marked Do not contact. Turn it off on their Tracker page to write a draft." }, 403);
+    }
     const { active } = readState(db);
     if (!active) return c.json({ error: "Approve your voice profile first, under Voice." }, 400);
     if (activity.drafting) return c.json({ error: "I'm still writing the last one. Give me a moment." }, 409);
@@ -307,6 +311,9 @@ export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activi
     const body = HandoffBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "Choose Gmail or LinkedIn." }, 400);
     const id = Id.parse(c.req.param("id"));
+    if (isDraftDoNotContact(db, id)) {
+      return c.json({ error: "This person is marked Do not contact. Turn it off on their Tracker page first." }, 403);
+    }
     if (!recordHandoff(db, id, body.data.via)) return c.json({ error: NO_DRAFT }, 404);
     return c.json(readDraft(db, id));
   });
