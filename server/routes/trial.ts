@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { MAX_BODY_LENGTH, MAX_SUBJECT_LENGTH } from "../draftTypes.ts";
 import { markDraftSent, readTrialSummary, saveTrialFeedback, saveUsualMinutes } from "../trial.ts";
+import { isDraftDoNotContact } from "../tracker.ts";
 import { RATINGS, REASONS } from "../trialTypes.ts";
 
 const MarkSent = z.object({
@@ -30,9 +31,13 @@ export function trialRoutes(db: DatabaseSync) {
   routes.post("/drafts/:id/sent", async (c) => {
     const body = MarkSent.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "Write a message before marking it as sent." }, 400);
+    const id = Id.parse(c.req.param("id"));
+    if (isDraftDoNotContact(db, id)) {
+      return c.json({ error: "This person is marked Do not contact. Turn it off on their Tracker page first." }, 403);
+    }
     const saved = markDraftSent(
       db,
-      Id.parse(c.req.param("id")),
+      id,
       { subject: body.data.subject, body: body.data.body },
       body.data.extraSeconds ?? 0,
     );

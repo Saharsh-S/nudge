@@ -642,7 +642,7 @@ export function Drafting({
               )}
             </div>
           )}
-          {!offline && (
+          {!offline && !prospect.doNotContact && (
             <Revise
               draft={draft}
               writing={writing}
@@ -660,7 +660,15 @@ export function Drafting({
           )}
         </>
       )}
-      {live ? null : draft ? (
+      {live ? null : prospect.doNotContact ? (
+        <div className="card danger-card" role="status">
+          <strong>Do not contact</strong>
+          <p className="note">
+            New drafts and send handoffs are blocked for this person. Turn off Do not contact on their Tracker page if
+            you want to write to them.
+          </p>
+        </div>
+      ) : draft ? (
         <>
           {outdated && (
             <div className="card">

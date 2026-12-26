@@ -71,16 +71,18 @@ export function saveFound(
 export function readProspect(db: DatabaseSync, id: number): Prospect | null {
   const row = db
     .prepare(
-      `SELECT id, name, role, company, email, source_text AS sourceText, source_url AS sourceUrl
+      `SELECT id, name, role, company, email, do_not_contact AS doNotContact,
+              source_text AS sourceText, source_url AS sourceUrl
        FROM prospects WHERE id = ?`,
     )
-    .get(id) as Omit<Prospect, "angles" | "drafts"> | undefined;
+    .get(id) as (Omit<Prospect, "angles" | "drafts" | "doNotContact"> & { doNotContact: number }) | undefined;
   if (!row) return null;
   const angles = db
     .prepare("SELECT id, origin, point, why, quote, chosen FROM angles WHERE prospect_id = ? ORDER BY id")
     .all(id) as (Omit<Angle, "chosen"> & { chosen: number })[];
   return {
     ...row,
+    doNotContact: row.doNotContact === 1,
     angles: angles.map((angle) => ({ ...angle, chosen: angle.chosen === 1 })),
     drafts: readDrafts(db, id),
   };
@@ -89,12 +91,12 @@ export function readProspect(db: DatabaseSync, id: number): Prospect | null {
 export function recentProspects(db: DatabaseSync): ProspectSummary[] {
   const rows = db
     .prepare(
-      `SELECT id, name, role, company,
+      `SELECT id, name, role, company, do_not_contact AS doNotContact,
          EXISTS (SELECT 1 FROM angles WHERE prospect_id = prospects.id AND chosen = 1) AS chosen
        FROM prospects ORDER BY id DESC LIMIT 20`,
     )
-    .all() as (Omit<ProspectSummary, "chosen"> & { chosen: number })[];
-  return rows.map((row) => ({ ...row, chosen: row.chosen === 1 }));
+    .all() as (Omit<ProspectSummary, "chosen" | "doNotContact"> & { chosen: number; doNotContact: number })[];
+  return rows.map((row) => ({ ...row, chosen: row.chosen === 1, doNotContact: row.doNotContact === 1 }));
 }
 
 export function chooseAngle(db: DatabaseSync, prospectId: number, angleId: number): boolean {
@@ -118,7 +120,7 @@ export function addOwnAngle(db: DatabaseSync, prospectId: number, point: string)
 /** The newest person, if they have suggestions the user hasn't picked from. */
 export function waitingForChoice(db: DatabaseSync): string | null {
   const [latest] = recentProspects(db);
-  if (!latest || latest.chosen) return null;
+  if (!latest || latest.chosen || latest.doNotContact) return null;
   const any = db.prepare("SELECT 1 FROM angles WHERE prospect_id = ?").get(latest.id);
   return any ? latest.name : null;
 }

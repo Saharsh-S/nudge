@@ -95,8 +95,11 @@ export function saveWritten(
   written: Written,
 ): boolean {
   return transaction(db, () => {
-    // Either may have been deleted while Claude was writing.
-    if (!db.prepare("SELECT 1 FROM prospects WHERE id = ?").get(prospectId)) return false;
+    // Either may have been deleted or marked Do not contact while Claude was writing.
+    const row = db.prepare("SELECT do_not_contact AS dnc FROM prospects WHERE id = ?").get(prospectId) as
+      | { dnc: number }
+      | undefined;
+    if (!row || row.dnc === 1) return false;
     const angle = angleId !== null && db.prepare("SELECT 1 FROM angles WHERE id = ?").get(angleId) ? angleId : null;
     const current = readDrafts(db, prospectId).find((draft) => draft.channel === channel);
     if (current) keepEdits(db, current);
@@ -220,6 +223,7 @@ export function waitingForDraft(db: DatabaseSync): string | null {
   const row = db
     .prepare(
       `SELECT name FROM prospects WHERE id = (SELECT max(id) FROM prospects)
+         AND do_not_contact = 0
          AND EXISTS (SELECT 1 FROM angles WHERE prospect_id = prospects.id AND chosen = 1)
          AND NOT EXISTS (SELECT 1 FROM drafts WHERE prospect_id = prospects.id)`,
     )

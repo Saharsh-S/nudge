@@ -13,6 +13,7 @@ import { draftRoutes } from "./routes/drafts.ts";
 import { profileRoutes } from "./routes/profile.ts";
 import { prospectRoutes } from "./routes/prospects.ts";
 import { samplesRoutes } from "./routes/samples.ts";
+import { trackerRoutes } from "./routes/tracker.ts";
 import { trialRoutes } from "./routes/trial.ts";
 import { recordAiUsage } from "./trial.ts";
 
@@ -67,6 +68,7 @@ export function createApp(
   app.get("/api/next-step", (c) => c.json(nextStep(db, activity)));
   app.route("/api", agentRoutes(db, ai));
   app.route("/api/data", dataRoutes(db, ai, { managed, logger, onDeleteKeys }));
+  app.route("/api/tracker", trackerRoutes(db));
   app.route("/api", samplesRoutes(db, connected));
   app.route("/api", trialRoutes(db));
   app.route("/api/profile", profileRoutes(db, ai, activity));

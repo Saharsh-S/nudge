@@ -9,11 +9,13 @@ import { api } from "./api.ts";
 import { Person } from "./Person.tsx";
 import { PrivacyNotice } from "./PrivacyNotice.tsx";
 import { Samples } from "./Samples.tsx";
+import { Tracker } from "./Tracker.tsx";
 import { Trial } from "./Trial.tsx";
 import { VoiceProfile } from "./VoiceProfile.tsx";
 
 const TABS: Record<Tab, string> = {
   person: "Person",
+  tracker: "Tracker",
   samples: "Samples",
   voice: "Voice",
   about: "You",
@@ -28,6 +30,8 @@ export function App() {
   const [tab, setTab] = useState<Tab>("samples");
   const [copied, setCopied] = useState("");
   const [dataVersion, setDataVersion] = useState(0);
+  const [trackerSelectedId, setTrackerSelectedId] = useState<number | null>(null);
+  const [personRequest, setPersonRequest] = useState<{ id: number; nonce: number } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -46,8 +50,20 @@ export function App() {
   const reloadAll = useCallback(async () => {
     await load();
     setCopied("");
+    setTrackerSelectedId(null);
+    setPersonRequest(null);
     setDataVersion((v) => v + 1);
   }, [load]);
+
+  const openInTracker = useCallback((id: number) => {
+    setTrackerSelectedId(id);
+    setTab("tracker");
+  }, []);
+
+  const openInPerson = useCallback((id: number) => {
+    setPersonRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
+    setTab("person");
+  }, []);
 
   // Also on switching tabs, because each one can change what the others need.
   useEffect(() => void load(), [load, tab]);
@@ -105,7 +121,22 @@ export function App() {
           <div key={dataVersion}>
             {/* All stay loaded, so switching never loses unsaved typing. */}
             <div hidden={tab !== "person"}>
-              <Person copied={copied} setup={setup} onConnected={load} onOpenTab={setTab} />
+              <Person
+                copied={copied}
+                setup={setup}
+                openRequest={personRequest}
+                onConnected={load}
+                onOpenTab={setTab}
+                onOpenTracker={openInTracker}
+              />
+            </div>
+            <div hidden={tab !== "tracker"}>
+              <Tracker
+                active={tab === "tracker"}
+                selectedId={trackerSelectedId}
+                onSelectId={setTrackerSelectedId}
+                onOpenPerson={openInPerson}
+              />
             </div>
             <div hidden={tab !== "samples"}>
               <Samples samples={setup.samples} onChange={load} />
