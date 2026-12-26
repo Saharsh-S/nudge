@@ -51,7 +51,26 @@ globalThis.fetch = async (input, init) => {
   if (ok && url.includes("/v1/messages") && JSON.parse(String(init?.body)).stream) return draftReply(JSON.parse(JSON.parse(String(init?.body)).messages[0].content), init?.signal);
   if (ok && url.includes("/v1/messages")) {
     await sleep(400);
-    const thin = !String(init?.body).includes("school streets");
+    const bodyText = String(init?.body);
+    if (bodyText.includes("fact-check")) {
+      const text = JSON.stringify({
+        claims: [
+          {
+            excerpt: "led the redesign of twelve school streets",
+            about: "person",
+            supported: true,
+            quote: "Led the redesign of twelve school streets",
+            aboutMeQuote: "",
+            note: "Matches profile",
+          },
+        ],
+      });
+      return Response.json({
+        id: "msg_chk", type: "message", role: "assistant", model: "claude-opus-5-6", stop_sequence: null,
+        content: [{ type: "text", text }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 },
+      });
+    }
+    const thin = !bodyText.includes("school streets");
     const angle = { point: "Ask how the school streets came together.", why: "You could ask what she'd do differently.", aboutMeQuote: "" };
     const text = JSON.stringify({
       person: { name: thin ? "Lee Park" : "Ana Ruiz", role: thin ? "" : "Transport Planner", company: thin ? "" : "City of Porto" },

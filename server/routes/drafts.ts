@@ -2,7 +2,9 @@ import type { DatabaseSync } from "node:sqlite";
 import type Anthropic from "@anthropic-ai/sdk";
 import { Hono } from "hono";
 import { z } from "zod";
+import { checkFacts } from "../ai/checkFacts.ts";
 import { INVALID } from "../ai/errors.ts";
+import { verifyFactCheck } from "../draftChecks.ts";
 import type { AiError } from "../ai/events.ts";
 import { streamEvents } from "../ai/respond.ts";
 import { type Brief, type Revision, writeDraft } from "../ai/writeDraft.ts";
@@ -257,6 +259,38 @@ export function draftRoutes(db: DatabaseSync, claude: Anthropic, activity: Activ
     return addActiveSeconds(db, Id.parse(c.req.param("id")), body.data.seconds)
       ? c.body(null, 204)
       : c.json({ error: NO_DRAFT }, 404);
+  });
+
+  // Fact-checks a draft's claims against saved source text and About me. Never passes on failure.
+  routes.post("/drafts/:id/check", async (c) => {
+    const body = Edit.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "That's too long to check." }, 400);
+    if (!privacyAccepted(db)) return c.json({ error: "Read and accept the privacy notice first." }, 400);
+    const draft = readDraft(db, Id.parse(c.req.param("id")));
+    if (!draft) return c.json({ error: NO_DRAFT }, 404);
+    const prospect = readProspect(db, draft.prospectId);
+    if (!prospect) return c.json({ error: GONE }, 404);
+    if (!body.data.body.trim() && !body.data.subject.trim()) {
+      return c.json({ type: "done", claims: [] });
+    }
+
+    const userReasons = prospect.angles.filter((angle) => angle.origin === "user").map((angle) => angle.point);
+    const aboutMe = readAboutMe(db);
+    const reply = await checkFacts(
+      claude,
+      { person: prospect, sourceText: prospect.sourceText, userReasons, aboutMe, draft: body.data },
+      c.req.raw.signal,
+    );
+    if (!reply) return c.body(null, 204);
+    if ("type" in reply) return c.json(reply);
+
+    const personText = [prospect.name, prospect.role, prospect.company, prospect.sourceText].filter(Boolean).join("\n");
+    const verified = verifyFactCheck(reply.claims, body.data, {
+      personText,
+      aboutMe,
+      userReasons: userReasons.join("\n"),
+    });
+    return c.json({ type: "done", ...verified });
   });
 
   routes.put("/note-limit", async (c) => {

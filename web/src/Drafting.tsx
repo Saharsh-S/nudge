@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiError } from "../../server/ai/events.ts";
 import { CHANNEL_LABELS, CHANNELS, type Channel } from "../../server/channels.ts";
 import {
+  type FactClaim,
+  runInstantChecks,
+  type TextHighlight,
+} from "../../server/draftChecks.ts";
+import {
   type Draft,
   type DraftEvent,
   type DraftText,
@@ -20,6 +25,7 @@ import { api } from "./api.ts";
 import { createAutosave, type SaveState } from "./autosave.ts";
 import { Blob } from "./Blob.tsx";
 import { ConnectClaude } from "./ConnectClaude.tsx";
+import { DraftChecks, type FactCheckState } from "./DraftChecks.tsx";
 import { type Change, History, Revise } from "./Revise.tsx";
 import { streamEvents } from "./streamEvents.ts";
 import { useActiveTime } from "./useActiveTime.ts";
@@ -53,9 +59,16 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
   const [error, setError] = useState("");
   const [aiError, setAiError] = useState<AiError | null>(null);
   const section = useRef<HTMLElement>(null);
+  const subjectInput = useRef<HTMLInputElement>(null);
+  const bodyInput = useRef<HTMLTextAreaElement>(null);
   const instruction = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [asking, setAsking] = useState(false);
+  const [factCheck, setFactCheck] = useState<{ draftId: number; subject: string; body: string; state: FactCheckState } | null>(
+    null,
+  );
+  const checkAbort = useRef<AbortController | null>(null);
+  const autoChecked = useRef("");
   const last = useRef<Request>({});
   /** The writing in progress, and whether the user wants it to stop. */
   const running = useRef<Promise<void>>(Promise.resolve());
@@ -78,6 +91,7 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
   // Leaving stops the writing. The text so far and the last words typed are kept.
   useEffect(
     () => () => {
+      checkAbort.current?.abort();
       if (busy.current) stop();
       void autosave.flush();
     },
@@ -85,7 +99,52 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
   );
   useEffect(() => onBusy(writing || asking), [writing, asking]);
 
+  const checkFactsNow = useCallback(
+    async (draftId: number, snapshot: DraftText) => {
+      checkAbort.current?.abort();
+      const controller = new AbortController();
+      checkAbort.current = controller;
+      setFactCheck({ draftId, ...snapshot, state: { status: "checking" } });
+      try {
+        await autosave.flush();
+        const reply = await api<{ type: "done"; claims: FactClaim[] } | AiError | undefined>(
+          "POST",
+          `/api/drafts/${draftId}/check`,
+          snapshot,
+          controller.signal,
+        );
+        if (controller.signal.aborted || !reply) return;
+        if (reply.type === "error") {
+          setFactCheck({ draftId, ...snapshot, state: { status: "error", error: reply } });
+        } else {
+          setFactCheck({ draftId, ...snapshot, state: { status: "checked", claims: reply.claims, outOfDate: false } });
+        }
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        setFactCheck({
+          draftId,
+          ...snapshot,
+          state: { status: "error", error: { type: "error", code: "unknown", message: (cause as Error).message } },
+        });
+      }
+    },
+    [autosave],
+  );
+
+  const offline = agent !== undefined && !setup.connected;
+  const readyToCopy = draft !== undefined && !writing && !base?.stopped && draft.body.trim() !== "" && !offline;
+
+  // Automatically runs the fact check when a finished draft is ready to copy, once per saved version.
+  useEffect(() => {
+    if (!readyToCopy || !draft || edited) return;
+    const key = `${draft.id}:${draft.versionId}`;
+    if (autoChecked.current === key) return;
+    autoChecked.current = key;
+    void checkFactsNow(draft.id, { subject: draft.subject, body: draft.body });
+  }, [readyToCopy, draft, edited, checkFactsNow]);
+
   function open(next: Channel) {
+    checkAbort.current?.abort();
     void autosave.flush();
     setChannel(next);
     setSelection(null);
@@ -104,8 +163,42 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
     autosave.change(next);
   }
 
+  function highlightText(hl: TextHighlight) {
+    if (!draft || writing) return;
+    if (hl.field === "subject") {
+      subjectInput.current?.focus();
+      subjectInput.current?.setSelectionRange(hl.start, hl.end);
+      return;
+    }
+    const el = bodyInput.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(hl.start, hl.end);
+    const text = draft.body.slice(hl.start, hl.end).trim();
+    if (text) setSelection({ start: hl.start, end: hl.end, text });
+  }
+
+  function fixIssue(fixInstruction: string, hl?: TextHighlight, wholeBody = false) {
+    if (!draft || writing) return;
+    if (wholeBody && draft.body.trim()) {
+      const whole = { start: 0, end: draft.body.length, text: draft.body.trim() };
+      void write({ instruction: fixInstruction, keep: false, selection: whole });
+      return;
+    }
+    if (hl && hl.field === "body") {
+      const text = draft.body.slice(hl.start, hl.end).trim();
+      if (text) {
+        highlightText(hl);
+        void write({ instruction: fixInstruction, keep: true, selection: { start: hl.start, end: hl.end, text } });
+        return;
+      }
+    }
+    void write({ instruction: fixInstruction, keep: true });
+  }
+
   /** Starts writing. If something is already being written, stops it first and carries on from there. */
   async function write(request: Request = {}) {
+    checkAbort.current?.abort();
     if (writing) {
       stop();
       await running.current;
@@ -205,7 +298,26 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
 
   const shown = live ?? draft;
   const outdated = draft && angleId !== undefined && draft.angleId !== angleId;
-  const offline = agent !== undefined && !setup.connected;
+  const instantIssues =
+    draft && !writing
+      ? runInstantChecks({
+          channel,
+          draft,
+          noteLimit: setup.noteLimit,
+          personName: prospect.name,
+          avoid: setup.avoid ?? [],
+        })
+      : [];
+  const currentFacts: FactCheckState =
+    !draft || !factCheck || factCheck.draftId !== draft.id
+      ? { status: "idle" }
+      : factCheck.state.status === "checked"
+        ? {
+            status: "checked",
+            claims: factCheck.state.claims,
+            outOfDate: factCheck.subject !== draft.subject || factCheck.body !== draft.body,
+          }
+        : factCheck.state;
 
   return (
     <section ref={section} className="drafting">
@@ -232,30 +344,46 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
         </p>
       )}
       {shown && (!live || started) && (
-        <div className="draft">
-          {channel === "email" && (
-            <input
-              aria-label="Subject"
-              placeholder="Subject"
-              value={shown.subject}
+        <div className={draft && !writing ? "draft-layout" : undefined}>
+          <div className="draft">
+            {channel === "email" && (
+              <input
+                ref={subjectInput}
+                aria-label="Subject"
+                placeholder="Subject"
+                value={shown.subject}
+                readOnly={live !== null}
+                maxLength={MAX_SUBJECT_LENGTH}
+                onChange={(event) => edit({ subject: event.target.value })}
+              />
+            )}
+            <textarea
+              ref={bodyInput}
+              id="draft-body"
+              aria-label="Message"
+              rows={channel === "linkedin_note" ? 4 : 8}
+              value={shown.body}
               readOnly={live !== null}
-              maxLength={MAX_SUBJECT_LENGTH}
-              onChange={(event) => edit({ subject: event.target.value })}
+              maxLength={MAX_BODY_LENGTH}
+              onChange={(event) => edit({ body: event.target.value })}
+              onSelect={({ currentTarget: { selectionStart: start, selectionEnd: end, value } }) => {
+                const text = value.slice(start, end).trim();
+                setSelection(text && !writing ? { start, end, text } : null);
+              }}
+            />
+          </div>
+          {draft && !writing && draft.body.trim() !== "" && (
+            <DraftChecks
+              issues={instantIssues}
+              facts={currentFacts}
+              offline={offline}
+              writing={writing}
+              onHighlight={highlightText}
+              onFix={fixIssue}
+              onCheckFacts={() => void checkFactsNow(draft.id, { subject: draft.subject, body: draft.body })}
+              onConnected={onConnected}
             />
           )}
-          <textarea
-            id="draft-body"
-            aria-label="Message"
-            rows={channel === "linkedin_note" ? 4 : 8}
-            value={shown.body}
-            readOnly={live !== null}
-            maxLength={MAX_BODY_LENGTH}
-            onChange={(event) => edit({ body: event.target.value })}
-            onSelect={({ currentTarget: { selectionStart: start, selectionEnd: end, value } }) => {
-              const text = value.slice(start, end).trim();
-              setSelection(text && !writing ? { start, end, text } : null);
-            }}
-          />
         </div>
       )}
 

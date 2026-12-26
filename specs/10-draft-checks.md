@@ -16,11 +16,12 @@
 - Predicting whether someone will reply
 
 ## Done when
-- [ ] A connection note over the limit is flagged as you type
-- [ ] A made-up shared school is flagged as unsupported
-- [ ] A draft with no problems shows one quiet confirmation
-- [ ] If the fact check fails, it says "Not checked" instead of passing
-- [ ] A small set of good and bad drafts is saved as tests
+- [x] A connection note over the limit is flagged as you type
+- [x] A made-up shared school is flagged as unsupported
+- [x] A draft with no problems shows one quiet confirmation
+- [x] If the fact check fails, it says "Not checked" instead of passing
+- [x] A small set of good and bad drafts is saved as tests
+- [ ] Tried on real Mac and Windows desktop windows
 
 ## Try it
 1. Add a false claim to a draft and run the check.

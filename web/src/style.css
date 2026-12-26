@@ -536,3 +536,107 @@ button.link {
 .empty .tip {
   margin: 14px 0 10px;
 }
+
+.draft-layout {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+
+@media (min-width: 720px) {
+  main:has(.draft-layout) {
+    max-width: 52rem;
+  }
+
+  .draft-layout {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    gap: 16px;
+  }
+}
+
+.checks {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.checks-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.check-ok {
+  margin: 0;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+
+.check-not-checked {
+  margin: 4px 0 6px;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.check-list {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-item {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 12.5px;
+}
+
+.check-item.warn {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+}
+
+.check-select {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.check-select:hover:not(:disabled) {
+  border-color: transparent;
+}
+
+.check-item mark {
+  justify-self: start;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.fix-btn {
+  justify-self: start;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.facts-details {
+  margin: 8px 0 0;
+}
+
