@@ -1,8 +1,8 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import type { Channel } from "../channels.ts";
 import { isUsed, type Trait } from "../profileTypes.ts";
 import type { DraftText } from "../draftTypes.ts";
 import type { Angle, Person } from "../prospectTypes.ts";
+import type { AiClient } from "./client.ts";
 import type { AiEvent } from "./events.ts";
 import { streamText } from "./stream.ts";
 
@@ -96,7 +96,7 @@ ${format(channel, noteLimit)}
 ${!revise ? REPLY : revise.selected ? SELECTED : REVISE}`;
 
 /** Streams a message in the user's voice. The full source text is left out unless a request may need it, so it can't leak in. */
-export function writeDraft(claude: Anthropic, brief: Brief, signal: AbortSignal): AsyncGenerator<AiEvent> {
+export function writeDraft(client: AiClient, brief: Brief, signal: AbortSignal): AsyncGenerator<AiEvent> {
   const { channel, person, angle, aboutMe, traits, samples, earlier, revise } = brief;
   const prompt = JSON.stringify({
     person: { name: person.name, role: person.role, company: person.company },
@@ -109,7 +109,7 @@ export function writeDraft(claude: Anthropic, brief: Brief, signal: AbortSignal)
     earlier: earlier.map((text) => text.slice(0, MAX_EARLIER)),
     ...(revise && request(revise)),
   });
-  return streamText(claude, { task: "draft", system: system(brief), prompt, signal });
+  return streamText(client, { task: "draft", system: system(brief), prompt, signal });
 }
 
 /** Only the fields that matter for this request. */

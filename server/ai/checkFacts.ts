@@ -1,8 +1,8 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { RawFactClaim } from "../draftChecks.ts";
 import type { DraftText } from "../draftTypes.ts";
 import type { Person } from "../prospectTypes.ts";
+import type { AiClient } from "./client.ts";
 import type { AiError } from "./events.ts";
 import { askForData } from "./structured.ts";
 
@@ -56,7 +56,7 @@ For each claim return:
 Shared claims (such as a shared school, shared employer, or having met) require proof on BOTH sides unless explicitly stated in userReasons. If only one side is in the saved text, mark supported: false.`;
 
 export async function checkFacts(
-  claude: Anthropic,
+  client: AiClient,
   { person, sourceText, userReasons, aboutMe, draft }: FactCheckInput,
   signal: AbortSignal,
 ): Promise<{ claims: RawFactClaim[] } | AiError | null> {
@@ -67,7 +67,7 @@ export async function checkFacts(
     aboutMe,
     draft,
   });
-  const reply = await askForData(claude, { task: "check", system: SYSTEM, prompt, schema: Reply, signal });
+  const reply = await askForData(client, { task: "check", system: SYSTEM, prompt, schema: Reply, signal });
   if (!reply || "type" in reply) return reply;
   return { claims: reply.data.claims };
 }

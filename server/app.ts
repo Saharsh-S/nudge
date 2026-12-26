@@ -1,9 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import type Anthropic from "@anthropic-ai/sdk";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { type AiClient, asAiClients, readAgentSelection } from "./ai/client.ts";
 import { DEV_SCREEN_PORT, PORT, WEB_DIR } from "./config.ts";
 import { type Activity, nextStep } from "./nextStep.ts";
+import { agentRoutes } from "./routes/agent.ts";
 import { draftRoutes } from "./routes/drafts.ts";
 import { profileRoutes } from "./routes/profile.ts";
 import { prospectRoutes } from "./routes/prospects.ts";
@@ -15,9 +16,12 @@ type Options = { dev?: boolean; connected?: () => boolean; onChange?: () => void
 
 export function createApp(
   db: DatabaseSync,
-  claude: Anthropic,
+  client: AiClient,
   { dev = false, connected = () => true, onChange = () => {} }: Options = {},
 ) {
+  const ai = asAiClients(client);
+  ai.selection = readAgentSelection(db);
+
   const activity: Activity = { learning: false, finding: false, drafting: null, connected, onChange };
   const hosts = new Set(LOCAL_NAMES.map((name) => `${name}:${PORT}`));
   const origins = new Set([...hosts].map((host) => `http://${host}`));
@@ -46,10 +50,11 @@ export function createApp(
   });
 
   app.get("/api/next-step", (c) => c.json(nextStep(db, activity)));
+  app.route("/api", agentRoutes(db, ai));
   app.route("/api", samplesRoutes(db, connected));
-  app.route("/api/profile", profileRoutes(db, claude, activity));
-  app.route("/api/prospects", prospectRoutes(db, claude, activity));
-  app.route("/api", draftRoutes(db, claude, activity));
+  app.route("/api/profile", profileRoutes(db, ai, activity));
+  app.route("/api/prospects", prospectRoutes(db, ai, activity));
+  app.route("/api", draftRoutes(db, ai, activity));
   app.onError((error, c) => {
     console.error("Request failed:", error);
     return c.json({ error: "Something went wrong. Check the terminal for details." }, 500);

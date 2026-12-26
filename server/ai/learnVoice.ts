@@ -1,8 +1,8 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { CHANNELS } from "../channels.ts";
 import type { FoundTrait, SampleRow } from "../profile.ts";
 import { MIN_CHANNEL_SAMPLES, SECTIONS, type Trait } from "../profileTypes.ts";
+import type { AiClient } from "./client.ts";
 import type { AiError } from "./events.ts";
 import { askForData } from "./structured.ts";
 
@@ -50,7 +50,7 @@ Describe only the writing. Don't guess at the person's age, gender, background, 
 You may also receive decisions the writer already made about earlier traits. Those are final: don't repeat, reword or contradict confirmed ones, and don't suggest rejected ones again.`;
 
 export async function learnVoice(
-  claude: Anthropic,
+  client: AiClient,
   samples: SampleRow[],
   decided: Trait[],
   signal: AbortSignal,
@@ -65,7 +65,7 @@ export async function learnVoice(
     1,
   );
 
-  const reply = await askForData(claude, { task: "profile", system: SYSTEM, prompt, schema: Reply, signal });
+  const reply = await askForData(client, { task: "profile", system: SYSTEM, prompt, schema: Reply, signal });
   if (!reply || "type" in reply) return reply;
   return {
     found: reply.data.traits.map(({ channel, ...trait }) => ({

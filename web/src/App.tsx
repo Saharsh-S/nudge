@@ -1,25 +1,39 @@
 import { useCallback, useEffect, useState } from "react";
+import type { AgentStatus } from "../../server/ai/models.ts";
 import type { Tab } from "../../server/nextStepTypes.ts";
 import type { Setup } from "../../server/routes/samples.ts";
 import { AboutMe } from "./AboutMe.tsx";
 import { agent } from "./agent.ts";
+import { AgentSettings } from "./AgentSettings.tsx";
 import { api } from "./api.ts";
 import { Person } from "./Person.tsx";
 import { PrivacyNotice } from "./PrivacyNotice.tsx";
 import { Samples } from "./Samples.tsx";
 import { VoiceProfile } from "./VoiceProfile.tsx";
 
-const TABS: Record<Tab, string> = { person: "Person", samples: "Samples", voice: "Voice", about: "You" };
+const TABS: Record<Tab, string> = {
+  person: "Person",
+  samples: "Samples",
+  voice: "Voice",
+  about: "You",
+  agent: "Agent",
+};
 
 export function App() {
   const [setup, setSetup] = useState<Setup | null>(null);
+  const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("samples");
   const [copied, setCopied] = useState("");
 
   const load = useCallback(async () => {
     try {
-      setSetup(await api<Setup>("GET", "/api/setup"));
+      const [nextSetup, nextAgent] = await Promise.all([
+        api<Setup>("GET", "/api/setup"),
+        api<AgentStatus>("GET", "/api/agent"),
+      ]);
+      setSetup(nextSetup);
+      setAgentStatus(nextAgent);
       setError("");
     } catch (cause) {
       setError((cause as Error).message);
@@ -91,6 +105,9 @@ export function App() {
             </div>
             <div hidden={tab !== "about"}>
               <AboutMe initial={setup.aboutMe} />
+            </div>
+            <div hidden={tab !== "agent"}>
+              <AgentSettings status={agentStatus} onChange={load} />
             </div>
           </>
         )}

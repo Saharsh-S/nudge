@@ -25,7 +25,7 @@ One person on their own Mac or Windows computer. There are no accounts and no ho
 | Desktop app | Electron | One small floating window on Mac and Windows; runs the same server and database code |
 | Screen | React and Vite | Suits live, editable text |
 | Storage | One SQLite file in the system's app data folder, through `node:sqlite` | Nothing extra to install |
-| AI | Official `@anthropic-ai/sdk`, model `claude-opus-5-6` | Strong writing; change it in one config file |
+| AI | Official SDKs (`@anthropic-ai/sdk`, `openai`, `@google/genai`); default `claude-opus-5-6`, switchable in the Agent tab | User picks Claude, ChatGPT, or Gemini and a popular model in one config & UI |
 | Validation | Zod | Checks both requests and AI output |
 
 The desktop window shows the React screen, so there is only one interface to build. The browser version stays available for testing.

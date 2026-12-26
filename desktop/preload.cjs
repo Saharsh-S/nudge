@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld("agent", {
   readCopied: () => ipcRenderer.invoke("read-copied"),
   copy: (text) => ipcRenderer.invoke("copy", String(text)),
   copiedHere: (text) => ipcRenderer.send("copied-here", String(text)),
-  connect: (key) => ipcRenderer.invoke("connect", String(key)),
+  connect: (key, provider = "claude") => ipcRenderer.invoke("connect", String(key), String(provider)),
   blob: {
     solid: (solid) => ipcRenderer.send("blob-solid", solid === true),
     down: () => ipcRenderer.send("blob-down"),

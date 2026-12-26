@@ -1,6 +1,6 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { Found } from "../prospects.ts";
+import type { AiClient } from "./client.ts";
 import type { AiError } from "./events.ts";
 import { askForData } from "./structured.ts";
 
@@ -34,12 +34,12 @@ angles
 State only what source says. Don't guess at feelings, motives or results. Don't use health, family, religion, politics, appearance, age or other private matters, even if source mentions them. Write plainly, without flattery.`;
 
 export async function findAngles(
-  claude: Anthropic,
+  client: AiClient,
   source: string,
   aboutMe: string,
   signal: AbortSignal,
 ): Promise<{ found: Found } | AiError | null> {
   const prompt = JSON.stringify({ source, aboutMe });
-  const reply = await askForData(claude, { task: "angles", system: SYSTEM, prompt, schema: Reply, signal });
+  const reply = await askForData(client, { task: "angles", system: SYSTEM, prompt, schema: Reply, signal });
   return !reply || "type" in reply ? reply : { found: reply.data };
 }

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
-import type Anthropic from "@anthropic-ai/sdk";
 import { Hono } from "hono";
 import { z } from "zod";
+import type { AiClient } from "../ai/client.ts";
 import { findAngles } from "../ai/findAngles.ts";
 import type { Activity } from "../nextStep.ts";
 import {
@@ -30,7 +30,7 @@ const OwnAngle = z.object({ point: z.string().trim().min(1).max(MAX_POINT_LENGTH
 const Id = z.coerce.number().int().positive().catch(0);
 const MISSING = "That person is no longer saved.";
 
-export function prospectRoutes(db: DatabaseSync, claude: Anthropic, activity: Activity) {
+export function prospectRoutes(db: DatabaseSync, claude: AiClient, activity: Activity) {
   const routes = new Hono();
 
   routes.get("/", (c) => c.json(recentProspects(db)));

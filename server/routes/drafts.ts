@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
-import type Anthropic from "@anthropic-ai/sdk";
 import { Hono } from "hono";
 import { z } from "zod";
 import { checkFacts } from "../ai/checkFacts.ts";
+import type { AiClient } from "../ai/client.ts";
 import { INVALID } from "../ai/errors.ts";
 import { verifyFactCheck } from "../draftChecks.ts";
 import type { AiError } from "../ai/events.ts";
@@ -113,7 +113,7 @@ function planSelection(draft: DraftText, own: Span[], subjectOwn: boolean, start
   };
 }
 
-export function draftRoutes(db: DatabaseSync, claude: Anthropic, activity: Activity) {
+export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activity) {
   const routes = new Hono();
   /** Stops the writing but keeps the text so far, unlike disconnecting. */
   let stopping: AbortController | null = null;

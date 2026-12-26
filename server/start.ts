@@ -1,7 +1,7 @@
 import type { Server } from "node:http";
 import type Anthropic from "@anthropic-ai/sdk";
 import { serve } from "@hono/node-server";
-import { createClaudeClient, hasCredentials } from "./ai/client.ts";
+import { type AiClients, createAiClients, readAgentSelection } from "./ai/client.ts";
 import { createApp } from "./app.ts";
 import { DB_PATH, HOST, PORT } from "./config.ts";
 import { openDatabase } from "./db.ts";
@@ -23,11 +23,12 @@ function explainStartError(error: NodeJS.ErrnoException): Error {
 export async function startServer({ dev = false, onChange = () => {} } = {}): Promise<{
   url: string;
   claude: Anthropic;
+  ai: AiClients;
   stop: () => void;
 }> {
   const db = openDatabase(DB_PATH);
-  const claude = createClaudeClient();
-  const app = createApp(db, claude, { dev, connected: () => hasCredentials(claude), onChange });
+  const ai = createAiClients({ selection: readAgentSelection(db) });
+  const app = createApp(db, ai, { dev, connected: () => ai.hasKey(ai.selection.provider), onChange });
   try {
     const server = await new Promise<Server>((resolve, reject) => {
       const starting = serve({ fetch: app.fetch, hostname: HOST, port: PORT }, () => resolve(starting)) as Server;
@@ -35,7 +36,8 @@ export async function startServer({ dev = false, onChange = () => {} } = {}): Pr
     });
     return {
       url: `http://${HOST}:${PORT}`,
-      claude,
+      claude: ai.claude,
+      ai,
       stop() {
         server.close();
         server.closeAllConnections();
