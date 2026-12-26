@@ -5,8 +5,8 @@ import { api } from "./api.ts";
 const SAVE_EVERY = 15_000;
 const SIGNS = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
 
-/** Adds up the time spent on a draft while its section is on screen and in use. */
-export function useActiveTime(section: RefObject<HTMLElement | null>, draftId: number | undefined): void {
+/** Adds up the time spent on a draft while its section is on screen and in use. Returns a flush callback. */
+export function useActiveTime(section: RefObject<HTMLElement | null>, draftId: number | undefined): () => number {
   const [timer] = useState(createActiveTimer);
   const id = useRef(draftId);
   id.current = draftId;
@@ -39,4 +39,6 @@ export function useActiveTime(section: RefObject<HTMLElement | null>, draftId: n
       save();
     };
   }, [timer, section]);
+
+  return () => timer.take(Date.now());
 }

@@ -9,6 +9,7 @@ import { api } from "./api.ts";
 import { Person } from "./Person.tsx";
 import { PrivacyNotice } from "./PrivacyNotice.tsx";
 import { Samples } from "./Samples.tsx";
+import { Trial } from "./Trial.tsx";
 import { VoiceProfile } from "./VoiceProfile.tsx";
 
 const TABS: Record<Tab, string> = {
@@ -16,6 +17,7 @@ const TABS: Record<Tab, string> = {
   samples: "Samples",
   voice: "Voice",
   about: "You",
+  trial: "Trial",
   agent: "Agent",
 };
 
@@ -105,6 +107,9 @@ export function App() {
             </div>
             <div hidden={tab !== "about"}>
               <AboutMe initial={setup.aboutMe} />
+            </div>
+            <div hidden={tab !== "trial"}>
+              <Trial active={tab === "trial"} />
             </div>
             <div hidden={tab !== "agent"}>
               <AgentSettings status={agentStatus} onChange={load} />

@@ -19,6 +19,7 @@ import {
 import type { Tab } from "../../server/nextStepTypes.ts";
 import type { Prospect } from "../../server/prospectTypes.ts";
 import type { Setup } from "../../server/routes/samples.ts";
+import type { SentRecord } from "../../server/trialTypes.ts";
 import { AiErrorNotice } from "./AiErrorNotice.tsx";
 import { agent } from "./agent.ts";
 import { api } from "./api.ts";
@@ -27,6 +28,7 @@ import { Blob } from "./Blob.tsx";
 import { ConnectClaude } from "./ConnectClaude.tsx";
 import { DraftChecks, type FactCheckState } from "./DraftChecks.tsx";
 import { type Change, History, Revise } from "./Revise.tsx";
+import { SentFeedback } from "./SentFeedback.tsx";
 import { streamEvents } from "./streamEvents.ts";
 import { useActiveTime } from "./useActiveTime.ts";
 
@@ -79,7 +81,32 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
   const draft = drafts.find((one) => one.channel === channel);
   const base = draft?.versions.find(({ id }) => id === draft.versionId);
   const edited = draft !== undefined && (draft.subject !== base?.subject || draft.body !== base.body);
-  useActiveTime(section, draft?.id);
+  const takeActiveSeconds = useActiveTime(section, draft?.id);
+  const [askUsual, setAskUsual] = useState(false);
+  const [markingSent, setMarkingSent] = useState(false);
+
+  async function markSent() {
+    if (!draft || !draft.body.trim()) return;
+    setMarkingSent(true);
+    setError("");
+    try {
+      await autosave.flush();
+      const extraSeconds = takeActiveSeconds();
+      const result = await api<SentRecord & { usualMinutes: number | null }>(
+        "POST",
+        `/api/drafts/${draft.id}/sent`,
+        { subject: draft.subject, body: draft.body, extraSeconds },
+      );
+      const { usualMinutes, ...sent } = result;
+      setDrafts((all) => all.map((one) => (one.id === draft.id ? { ...one, sent } : one)));
+      setAskUsual(usualMinutes === null);
+      setMessage("");
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setMarkingSent(false);
+    }
+  }
 
   const stop = useCallback(() => {
     stopWanted.current = true;
@@ -454,6 +481,13 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
                 Copy subject
               </button>
             )}
+            <button
+              type="button"
+              disabled={!body.trim() || markingSent}
+              onClick={() => void markSent()}
+            >
+              {markingSent ? "Saving…" : draft.sent ? "Update sent copy" : "Mark as sent"}
+            </button>
             {angleId !== undefined && !outdated && (
               <button type="button" className="quiet" disabled={offline} onClick={() => void write()}>
                 Write again
@@ -463,6 +497,15 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
           <p className="note keys">
             <kbd>{COPY_KEYS}</kbd> copies it{agent && " and hides me, so you can paste"}
           </p>
+          {draft.sent && (
+            <SentFeedback
+              key={draft.sent.eventId}
+              sent={draft.sent}
+              askUsualMinutes={askUsual}
+              onUpdated={(sent) => setDrafts((all) => all.map((one) => (one.id === draft.id ? { ...one, sent } : one)))}
+              onUsualSaved={() => setAskUsual(false)}
+            />
+          )}
           <History draft={draft} edited={edited} onRestore={(id) => void restore(id)} />
         </>
       ) : !setup.voiceReady ? (

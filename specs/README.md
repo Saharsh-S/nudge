@@ -18,7 +18,7 @@ To start one, say: **"Build spec 01."** Try the result, then say what to change 
 | 09 | [Stop and correct](09-stop-and-correct.md) | Interrupt, edit and redirect a draft | Done |
 | 10 | [Draft checks](10-draft-checks.md) | See problems before you send | Done |
 | 10b | [Central agent selector](10b-agent-selector.md) | Pick Claude, ChatGPT, or Gemini and its model | Done |
-| 11 | [20-message trial](11-trial.md) | Decide whether to continue | To do |
+| 11 | [20-message trial](11-trial.md) | Decide whether to continue | Done |
 
 **Stop after 11.** Phase 2 is only worth building if the trial passes.
 
