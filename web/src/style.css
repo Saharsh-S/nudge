@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+}
+
+textarea,
+select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.5rem;
+  font: inherit;
+}
+
+button {
+  padding: 0.4rem 1rem;
+  font: inherit;
+}
+
+.note {
+  opacity: 0.7;
+}
+
+.error {
+  margin-top: 1rem;
+  padding: 0 1rem 1rem;
+  border-left: 3px solid #d13438;
+}
+
+pre {
+  overflow-x: auto;
+}
+
+.warning {
+  margin: 1rem 0;
+  padding: 0.25rem 1rem 1rem;
+  border-left: 3px solid #c77700;
+}
+
+.error-text {
+  color: light-dark(#b3261e, #ff8a80);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.samples,
+.traits {
+  padding: 0;
+  list-style: none;
+}
+
+.samples > li,
+.traits > li {
+  padding: 1rem 0;
+  border-top: 1px solid light-dark(#ddd, #444);
+}
+
+.sample-text {
+  max-height: 9rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+nav button[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.trait-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.traits > li[data-status="rejected"] .trait-text {
+  text-decoration: line-through;
+}
+
+blockquote {
+  margin: 0.5rem 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid light-dark(#ccc, #555);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+blockquote + .note {
+  margin-top: 0;
+}
