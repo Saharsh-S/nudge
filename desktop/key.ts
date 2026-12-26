@@ -36,6 +36,14 @@ export async function loadAllKeys(ai: AiClients): Promise<void> {
   }
 }
 
+/** Permanently deletes all saved API key files from userData and clears in-memory credentials. */
+export function deleteAllKeys(ai?: AiClients): void {
+  for (const provider of PROVIDERS) {
+    fs.rmSync(keyFile(provider), { force: true });
+  }
+  ai?.clearKeys();
+}
+
 /** Returns "" once the key works and is saved, or a plain message to show. Never logs the key. */
 export async function connect(ai: AiClients, input: string, provider: Provider = "claude"): Promise<string> {
   const key = input.trim();

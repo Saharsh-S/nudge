@@ -2,9 +2,13 @@ import type { DatabaseSync } from "node:sqlite";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { type AiClient, asAiClients, readAgentSelection } from "./ai/client.ts";
+import { setLogSink } from "./ai/log.ts";
+import type { AppLogger } from "./appLog.ts";
 import { DEV_SCREEN_PORT, PORT, WEB_DIR } from "./config.ts";
+import type { ManagedDatabase } from "./db.ts";
 import { type Activity, nextStep } from "./nextStep.ts";
 import { agentRoutes } from "./routes/agent.ts";
+import { dataRoutes } from "./routes/data.ts";
 import { draftRoutes } from "./routes/drafts.ts";
 import { profileRoutes } from "./routes/profile.ts";
 import { prospectRoutes } from "./routes/prospects.ts";
@@ -14,16 +18,24 @@ import { recordAiUsage } from "./trial.ts";
 
 const LOCAL_NAMES = ["127.0.0.1", "localhost"];
 
-type Options = { dev?: boolean; connected?: () => boolean; onChange?: () => void };
+type Options = {
+  dev?: boolean;
+  connected?: () => boolean;
+  onChange?: () => void;
+  managed?: ManagedDatabase;
+  logger?: AppLogger;
+  onDeleteKeys?: () => void | Promise<void>;
+};
 
 export function createApp(
   db: DatabaseSync,
   client: AiClient,
-  { dev = false, connected = () => true, onChange = () => {} }: Options = {},
+  { dev = false, connected = () => true, onChange = () => {}, managed, logger, onDeleteKeys }: Options = {},
 ) {
   const ai = asAiClients(client);
   ai.selection = readAgentSelection(db);
   ai.onUsage = (entry) => recordAiUsage(db, entry);
+  if (logger) setLogSink((category, message) => logger.write(category, message));
 
   const activity: Activity = { learning: false, finding: false, drafting: null, connected, onChange };
   const hosts = new Set(LOCAL_NAMES.map((name) => `${name}:${PORT}`));
@@ -54,6 +66,7 @@ export function createApp(
 
   app.get("/api/next-step", (c) => c.json(nextStep(db, activity)));
   app.route("/api", agentRoutes(db, ai));
+  app.route("/api/data", dataRoutes(db, ai, { managed, logger, onDeleteKeys }));
   app.route("/api", samplesRoutes(db, connected));
   app.route("/api", trialRoutes(db));
   app.route("/api/profile", profileRoutes(db, ai, activity));
@@ -61,6 +74,7 @@ export function createApp(
   app.route("/api", draftRoutes(db, ai, activity));
   app.onError((error, c) => {
     console.error("Request failed:", error);
+    logger?.write("error", `Request failed on ${c.req.path}`);
     return c.json({ error: "Something went wrong. Check the terminal for details." }, 500);
   });
 

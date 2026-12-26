@@ -1,7 +1,16 @@
 import { type FormEvent, useState } from "react";
 import { api } from "./api.ts";
+import { DataControls } from "./DataControls.tsx";
 
-export function AboutMe({ initial }: { initial: string }) {
+export function AboutMe({
+  initial,
+  active,
+  onDataChanged,
+}: {
+  initial: string;
+  active: boolean;
+  onDataChanged: () => Promise<void>;
+}) {
   const [text, setText] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [message, setMessage] = useState("");
@@ -51,6 +60,7 @@ export function AboutMe({ initial }: { initial: string }) {
           </span>
         </div>
       </form>
+      <DataControls active={active} onDataChanged={onDataChanged} />
     </section>
   );
 }

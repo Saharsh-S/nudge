@@ -12,10 +12,19 @@ type ReplySummary = {
   stop_reason: string | null;
 };
 
+type LogSink = (category: string, message: string) => void;
+
+let logSink: LogSink | null = null;
+
+/** Attaches a sink (such as app.log) to receive safe, message-free AI activity lines. */
+export function setLogSink(sink: LogSink | null): void {
+  logSink = sink;
+}
+
 export function logReply(task: Task, { provider = "claude", model, usage, stop_reason }: ReplySummary): void {
-  console.log(
-    `[${provider}] ${task} ${model} in=${usage.input_tokens ?? 0} out=${usage.output_tokens ?? 0} stop=${stop_reason}`,
-  );
+  const line = `[${provider}] ${task} ${model} in=${usage.input_tokens ?? 0} out=${usage.output_tokens ?? 0} stop=${stop_reason}`;
+  console.log(line);
+  logSink?.("ai", line);
 }
 
 /** Logs a safe summary. The raw error is never logged, because it can carry request details or keys. */
@@ -25,6 +34,8 @@ export function logFailure(task: Task, cause: unknown, provider: Provider = "cla
     cause instanceof Anthropic.APIError || cause instanceof OpenAI.APIError
       ? (cause.requestID ?? "none")
       : "none";
-  console.error(`[${provider}] ${task} failed: ${error.code} (request ${id})`);
+  const line = `[${provider}] ${task} failed: ${error.code} (request ${id})`;
+  console.error(line);
+  logSink?.("error", line);
   return error;
 }

@@ -62,3 +62,67 @@ export function transaction<T>(db: DatabaseSync, work: () => T): T {
     throw error;
   }
 }
+
+export type ManagedDatabase = {
+  /** Absolute path to the SQLite database file. */
+  file: string;
+  /** Proxy that always forwards to the currently open DatabaseSync (reopening lazily if deleted). */
+  db: DatabaseSync;
+  /**
+   * Checkpoints WAL and closes the database before running `work` (Windows locks open DB files),
+   * then reopens the database unless `reopen` is false (used by full data deletion).
+   */
+  withClosed: <T>(work: (file: string) => T | Promise<T>, options?: { reopen?: boolean }) => Promise<T>;
+  /** Closes the active handle if currently open. */
+  close: () => void;
+};
+
+/**
+ * Wraps a SQLite file in a transparent Proxy so backups, restores, and full deletes can safely
+ * close the file handle first on both Mac and Windows, then reopen seamlessly.
+ */
+export function createManagedDatabase(file: string): ManagedDatabase {
+  let current: DatabaseSync | null = openDatabase(file);
+
+  function ensureOpen(): DatabaseSync {
+    if (!current) current = openDatabase(file);
+    return current;
+  }
+
+  function closeNow(): void {
+    if (!current) return;
+    try {
+      current.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {
+      // Ignore checkpoint errors if already closed or damaged.
+    }
+    try {
+      current.close();
+    } finally {
+      current = null;
+    }
+  }
+
+  const proxy = new Proxy({} as DatabaseSync, {
+    get(_target, prop) {
+      if (prop === "close") return closeNow;
+      const active = ensureOpen();
+      const value = Reflect.get(active, prop, active);
+      return typeof value === "function" ? value.bind(active) : value;
+    },
+  });
+
+  return {
+    file,
+    db: proxy,
+    close: closeNow,
+    async withClosed<T>(work: (dbFile: string) => T | Promise<T>, { reopen = true } = {}): Promise<T> {
+      closeNow();
+      try {
+        return await work(file);
+      } finally {
+        if (reopen) current = openDatabase(file);
+      }
+    },
+  };
+}
