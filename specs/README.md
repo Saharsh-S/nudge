@@ -15,7 +15,7 @@ To start one, say: **"Build spec 01."** Try the result, then say what to change 
 | 06 | [The blob and installable app](06-blob-and-app.md) | Install it, and a blob guides you | Done |
 | 07 | [Prospects and angles](07-prospects-and-angles.md) | Copy a profile and pick a reason to reach out | Done |
 | 08 | [Live drafting](08-live-drafting.md) | Watch a draft appear in your voice | Done |
-| 09 | [Stop and correct](09-stop-and-correct.md) | Interrupt, edit and redirect a draft | To do |
+| 09 | [Stop and correct](09-stop-and-correct.md) | Interrupt, edit and redirect a draft | Done |
 | 10 | [Draft checks](10-draft-checks.md) | See problems before you send | To do |
 | 11 | [20-message trial](11-trial.md) | Decide whether to continue | To do |
 

@@ -295,11 +295,11 @@ async function run() {
   await until(async () => (await text()).includes("Hey Ana"));
   check("words appear while it's still writing", (await text()).length < DRAFT.length);
   await shot(panel, "writing");
-  await click("Cancel");
-  await says(panel, "Write it");
-  check("Cancel leaves nothing behind", (await text()) === "");
+  await click("Stop");
+  await says(panel, "kept the text so far");
+  check("Stop keeps the text so far", (await text()).includes("Hey Ana"));
   await until(async () => ((await (await realFetch(`${URL_BASE}/api/next-step`)).json()) as { step: string }).step !== "drafting");
-  await click("Write it");
+  await click("Write again");
   await says(panel, "Copy message");
   check("the whole message arrives, with its subject", (await text()) === DRAFT && (await js(panel, `document.querySelector("[aria-label=Subject]").value`)) === "Your school streets");
   check("the message stayed in view as it grew", await js(panel, `document.querySelector("#draft-body").getBoundingClientRect().bottom <= innerHeight`));

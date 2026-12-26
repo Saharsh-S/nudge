@@ -18,11 +18,12 @@
 - Saving instructions as permanent preferences
 
 ## Done when
-- [ ] Stop, redirect and continue works in one flow
-- [ ] Rewriting a selection leaves all other text exactly the same, proven by a test
-- [ ] A full rewrite keeps user-typed text
-- [ ] Any earlier version can be restored
-- [ ] Active time excludes idle time
+- [x] Stop, redirect and continue works in one flow
+- [x] Rewriting a selection leaves all other text exactly the same, proven by a test
+- [x] A full rewrite keeps user-typed text
+- [x] Any earlier version can be restored
+- [x] Active time excludes idle time
+- [ ] Tried on real Mac and Windows desktop windows
 
 ## Try it
 1. Start a draft and stop it after the first sentence.

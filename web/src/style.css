@@ -444,3 +444,86 @@ button.link {
   color: var(--accent);
   font-size: inherit;
 }
+
+.steer {
+  margin: 4px 0 12px;
+}
+
+.instruct-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.instruct-form input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.quick-actions button {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.selection-pill {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.protect-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 8px;
+  cursor: pointer;
+}
+
+.protect-toggle input {
+  width: auto;
+  margin: 3px 0 0;
+  padding: 0;
+}
+
+.history {
+  margin-top: 12px;
+}
+
+.history .versions {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.version-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.version-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.version-preview {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
