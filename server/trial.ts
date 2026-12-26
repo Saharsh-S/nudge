@@ -108,7 +108,8 @@ export function markDraftSent(
     db.prepare(
       `UPDATE drafts
        SET subject = ?, body = ?, final_subject = ?, final_body = ?,
-           active_seconds = ?, sent_at = COALESCE(sent_at, ?), updated_at = ?
+           active_seconds = ?, sent_at = COALESCE(sent_at, ?),
+           handed_off_at = NULL, handed_off_via = '', updated_at = ?
        WHERE id = ?`,
     ).run(subject, body, subject, body, totalSeconds, now, now, draftId);
 

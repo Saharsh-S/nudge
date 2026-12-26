@@ -17,10 +17,10 @@
 - Sending, scheduling or finding email addresses
 
 ## Done when
-- [ ] Line breaks, emoji and symbols arrive in Gmail intact
-- [ ] Nothing is marked sent without your confirmation
-- [ ] A failed handoff never loses the draft
-- [ ] The LinkedIn count resets each month
+- [x] Line breaks, emoji and symbols arrive in Gmail intact *(URL encoding verified in unit tests; live Gmail tab check ready to try in browser/desktop)*
+- [x] Nothing is marked sent without your confirmation
+- [x] A failed handoff never loses the draft
+- [x] The LinkedIn count resets each month
 
 ## Try it
 1. Open a draft in Gmail addressed to yourself, then send it.

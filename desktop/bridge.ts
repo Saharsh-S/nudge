@@ -22,6 +22,10 @@ export type AgentBridge = {
   readCopied: () => Promise<string>;
   /** Puts text on the clipboard, then hides the panel so it can be pasted straight away. */
   copy: (text: string) => Promise<void>;
+  /** Puts text on the clipboard without hiding the panel (e.g. before opening Gmail). */
+  copyText: (text: string) => Promise<void>;
+  /** Opens an https:// link in the system browser. Returns false if the OS could not open it. */
+  openExternal: (url: string) => Promise<boolean>;
   /** The user copied this from the panel themselves. */
   copiedHere: (text: string) => void;
   /** Checks the key with the provider, then stores it encrypted. Returns "" or what went wrong. */

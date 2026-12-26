@@ -1,6 +1,7 @@
 // Shared by the server and the screen, so nothing here may use Node or the database.
 import type { AiError } from "./ai/events.ts";
 import type { Channel } from "./channels.ts";
+import type { HandoffVia } from "./handoff.ts";
 import type { Kept } from "./ownWords.ts";
 import type { SentRecord } from "./trialTypes.ts";
 
@@ -24,6 +25,9 @@ export type Draft = DraftText & {
   versions: Version[];
   /** Saved when the user marks this message as sent. */
   sent: SentRecord | null;
+  /** Set when handed off to Gmail or LinkedIn until confirmed, dismissed, or discarded. */
+  handedOffAt: string | null;
+  handedOffVia: HandoffVia | "";
 };
 /** Sent while writing: the whole text so far each time. */
 export type DraftEvent = ({ type: "draft" } & DraftText) | { type: "done" } | AiError;

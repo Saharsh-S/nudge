@@ -20,12 +20,15 @@ const FindRequest = z.object({
   text: z.string().trim().min(1).max(MAX_SOURCE_LENGTH),
 });
 const Field = z.string().trim().max(200);
+const OptionalEmail = z.union([z.literal(""), z.email().max(320)]);
 const Details = z.object({
   name: Field,
   role: Field,
   company: Field,
+  email: OptionalEmail.optional(),
   sourceUrl: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(2000)]),
 });
+const EmailUpdate = z.object({ email: OptionalEmail });
 const OwnAngle = z.object({ point: z.string().trim().min(1).max(MAX_POINT_LENGTH) });
 const Id = z.coerce.number().int().positive().catch(0);
 const MISSING = "That person is no longer saved.";
@@ -66,11 +69,28 @@ export function prospectRoutes(db: DatabaseSync, claude: AiClient, activity: Act
 
   routes.put("/:id", async (c) => {
     const body = Details.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: "Check the details. A link should start with https://." }, 400);
-    const { name, role, company, sourceUrl } = body.data;
+    if (!body.success) {
+      return c.json({ error: "Check the details. An email should look like name@company.com and links should start with https://." }, 400);
+    }
+    const { name, role, company, email, sourceUrl } = body.data;
+    const id = Id.parse(c.req.param("id"));
+    const { changes } =
+      email === undefined
+        ? db
+            .prepare("UPDATE prospects SET name = ?, role = ?, company = ?, source_url = ? WHERE id = ?")
+            .run(name, role, company, sourceUrl, id)
+        : db
+            .prepare("UPDATE prospects SET name = ?, role = ?, company = ?, email = ?, source_url = ? WHERE id = ?")
+            .run(name, role, company, email, sourceUrl, id);
+    return changes ? c.body(null, 204) : c.json({ error: MISSING }, 404);
+  });
+
+  routes.put("/:id/email", async (c) => {
+    const body = EmailUpdate.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Enter a valid email address, or leave it blank." }, 400);
     const { changes } = db
-      .prepare("UPDATE prospects SET name = ?, role = ?, company = ?, source_url = ? WHERE id = ?")
-      .run(name, role, company, sourceUrl, Id.parse(c.req.param("id")));
+      .prepare("UPDATE prospects SET email = ? WHERE id = ?")
+      .run(body.data.email, Id.parse(c.req.param("id")));
     return changes ? c.body(null, 204) : c.json({ error: MISSING }, 404);
   });
 

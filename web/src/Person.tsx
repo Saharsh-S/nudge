@@ -303,6 +303,7 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
             onConnected={onConnected}
             onOpenTab={onOpenTab}
             onBusy={setWriting}
+            onEmailSaved={(email) => setProspect((current) => (current ? { ...current, email } : current))}
             onDifferentReason={() => {
               setRechoosing(true);
               window.scrollTo({ top: 0 });
@@ -377,7 +378,7 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
   );
 }
 
-type DetailsInput = PersonDetails & { sourceUrl: string };
+type DetailsInput = PersonDetails & { email: string; sourceUrl: string };
 
 function Details({
   prospect,
@@ -395,26 +396,28 @@ function Details({
   };
 
   if (!draft) {
-    const { name, role, company, sourceUrl } = prospect;
+    const { name, role, company, email, sourceUrl } = prospect;
+    const summary = [describe(prospect) || "I couldn't find their role.", email].filter(Boolean).join(" · ");
     return (
       <>
         <h2>{name || "Who is this?"}</h2>
         <p className="actions">
-          <span className="note">{describe(prospect) || "I couldn't find their role."}</span>
-          <button type="button" className="quiet" onClick={() => edit({ name, role, company, sourceUrl })}>
+          <span className="note">{summary}</span>
+          <button type="button" className="quiet" onClick={() => edit({ name, role, company, email, sourceUrl })}>
             Edit
           </button>
         </p>
       </>
     );
   }
-  const field = (key: keyof DetailsInput, label: string) => (
+  const field = (key: keyof DetailsInput, label: string, type = "text") => (
     <label>
       <span className="note">{label}</span>
       <input
         name={key}
+        type={type}
         value={draft[key]}
-        maxLength={key === "sourceUrl" ? 2000 : 200}
+        maxLength={key === "sourceUrl" ? 2000 : key === "email" ? 320 : 200}
         onChange={(event) => edit({ ...draft, [key]: event.target.value })}
       />
     </label>
@@ -430,6 +433,7 @@ function Details({
       {field("name", "Name")}
       {field("role", "Role")}
       {field("company", "Company")}
+      {field("email", "Email (optional)", "email")}
       {field("sourceUrl", "Link (optional)")}
       <div className="actions">
         <button type="submit" className="primary">

@@ -71,7 +71,7 @@ export function saveFound(
 export function readProspect(db: DatabaseSync, id: number): Prospect | null {
   const row = db
     .prepare(
-      `SELECT id, name, role, company, source_text AS sourceText, source_url AS sourceUrl
+      `SELECT id, name, role, company, email, source_text AS sourceText, source_url AS sourceUrl
        FROM prospects WHERE id = ?`,
     )
     .get(id) as Omit<Prospect, "angles" | "drafts"> | undefined;

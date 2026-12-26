@@ -862,5 +862,28 @@ button.danger:hover:not(:disabled) {
   color: #fff;
 }
 
+.handoff-prompt {
+  margin-top: 12px;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.handoff-prompt .note {
+  margin: 6px 0 10px;
+}
+
+.note-limits {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.note-limits p {
+  margin: 0;
+}
+
+.limit-warn {
+  color: var(--danger);
+}
+
 
 

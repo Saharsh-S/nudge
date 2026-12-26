@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld("agent", {
   hidePanel: () => ipcRenderer.send("hide-panel"),
   readCopied: () => ipcRenderer.invoke("read-copied"),
   copy: (text) => ipcRenderer.invoke("copy", String(text)),
+  copyText: (text) => ipcRenderer.invoke("copy-text", String(text)),
+  openExternal: (url) => ipcRenderer.invoke("open-external", String(url)),
   copiedHere: (text) => ipcRenderer.send("copied-here", String(text)),
   connect: (key, provider = "claude") => ipcRenderer.invoke("connect", String(key), String(provider)),
   blob: {
