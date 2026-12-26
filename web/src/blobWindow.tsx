@@ -38,8 +38,8 @@ function advice(next: NextStep): string {
       return "Tell me a little about you.";
     case "ready":
       return agent?.shortcut
-        ? `Find someone interesting, copy their profile, then press ${agent.shortcut}.`
-        : "Find someone interesting and copy their profile.";
+        ? `Copy the text on someone's profile, then click me or press ${agent.shortcut}.`
+        : "Copy the text on someone's profile, then click me.";
   }
 }
 

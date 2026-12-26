@@ -17,6 +17,8 @@ export type AgentBridge = {
   onChange: (listener: () => void) => () => void;
   onBlobState: (listener: (state: BlobState) => void) => () => void;
   hidePanel: () => void;
+  /** What's on the clipboard. Only for when the user presses "Use what I copied". */
+  readCopied: () => Promise<string>;
   /** Puts text on the clipboard, then hides the panel so it can be pasted straight away. */
   copy: (text: string) => Promise<void>;
   /** The user copied this from the panel themselves. */

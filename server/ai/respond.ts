@@ -1,7 +1,5 @@
-import type { AiEvent } from "./events.ts";
-
 /** Sends events as they happen. When the browser disconnects, `signal` cancels the work. */
-export function streamEvents(start: (signal: AbortSignal) => AsyncGenerator<AiEvent>): Response {
+export function streamEvents<T>(start: (signal: AbortSignal) => AsyncGenerator<T>): Response {
   const controller = new AbortController();
   const events = start(controller.signal);
   const encoder = new TextEncoder();

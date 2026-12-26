@@ -444,3 +444,95 @@ button.link {
   color: var(--accent);
   font-size: inherit;
 }
+
+.revise {
+  margin: 4px 0 18px;
+}
+
+.ask {
+  display: flex;
+  gap: 8px;
+}
+
+.ask input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 99px;
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.quick button {
+  padding: 3px 10px;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+
+.quick .finish {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.selected {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+
+.selected span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.selected button {
+  flex: none;
+}
+
+.keep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.keep input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.history {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history button {
+  display: grid;
+  width: 100%;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.history .note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty .tip {
+  margin: 14px 0 10px;
+}

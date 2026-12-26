@@ -1,45 +1,128 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Channel } from "./channels.ts";
-import { DEFAULT_NOTE_LIMIT, type Draft, type DraftText } from "./draftTypes.ts";
+import { transaction } from "./db.ts";
+import { DEFAULT_NOTE_LIMIT, type Draft, type DraftText, type Version } from "./draftTypes.ts";
+import { type Kept, ownSpans, ownSubject, partsAt } from "./ownWords.ts";
 import type { SampleRow } from "./profile.ts";
 
 const MAX_EXAMPLES = 3;
 
+type VersionRow = Omit<Version, "kept" | "stopped"> & { kept: string; stopped: number };
+
 export function readDrafts(db: DatabaseSync, prospectId: number): Draft[] {
   const rows = db
     .prepare(
-      `SELECT id, channel, angle_id AS angleId, subject, body, edited FROM drafts
+      `SELECT id, channel, angle_id AS angleId, version_id AS versionId, subject, body FROM drafts
        WHERE prospect_id = ? AND kind = 'first' ORDER BY updated_at DESC, id DESC`,
     )
-    .all(prospectId) as (Omit<Draft, "edited"> & { edited: number })[];
-  return rows.map((row) => ({ ...row, edited: row.edited === 1 }));
+    .all(prospectId) as Omit<Draft, "versions">[];
+  const versions = db.prepare(
+    "SELECT id, author, instruction, subject, body, kept, stopped FROM draft_versions WHERE draft_id = ? ORDER BY id",
+  );
+  return rows.map((row) => ({
+    ...row,
+    versions: (versions.all(row.id) as VersionRow[]).map((version) => ({
+      ...version,
+      kept: JSON.parse(version.kept) as Kept,
+      stopped: version.stopped === 1,
+    })),
+  }));
 }
 
-/** Saves a finished draft in place of the last one for this person and channel. */
-export function saveDraftText(
+export function readDraft(db: DatabaseSync, id: number): (Draft & { prospectId: number }) | null {
+  const row = db.prepare("SELECT prospect_id AS prospectId FROM drafts WHERE id = ?").get(id);
+  if (!row) return null;
+  const prospectId = Number(row.prospectId);
+  const draft = readDrafts(db, prospectId).find((one) => one.id === id);
+  return draft ? { ...draft, prospectId } : null;
+}
+
+export const baseOf = (draft: Draft): Version => draft.versions.find(({ id }) => id === draft.versionId)!;
+export const isEdited = (draft: Draft): boolean => {
+  const base = baseOf(draft);
+  return draft.subject !== base.subject || draft.body !== base.body;
+};
+
+function addVersion(db: DatabaseSync, draftId: number, version: Omit<Version, "id">): number {
+  const { author, instruction, subject, body, kept, stopped } = version;
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO draft_versions (draft_id, author, instruction, subject, body, kept, stopped)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(draftId, author, instruction, subject, body, JSON.stringify(kept), Number(stopped)).lastInsertRowid,
+  );
+}
+
+function show(db: DatabaseSync, draftId: number, versionId: number, { subject, body }: DraftText): void {
+  db.prepare("UPDATE drafts SET version_id = ?, subject = ?, body = ?, updated_at = ? WHERE id = ?").run(
+    versionId,
+    subject,
+    body,
+    new Date().toISOString(),
+    draftId,
+  );
+}
+
+/** Keeps the user's edits as a version of their own before something replaces them. */
+function keepEdits(db: DatabaseSync, draft: Draft): void {
+  if (!isEdited(draft)) return;
+  const base = baseOf(draft);
+  const { subject, body } = draft;
+  const kept = { subject: ownSubject(subject, base), parts: partsAt(body, ownSpans(body, base)) };
+  addVersion(db, draft.id, { author: "user", instruction: "", subject, body, kept, stopped: base.stopped });
+}
+
+export type Written = DraftText & { kept: Kept; instruction: string; stopped: boolean };
+
+/** Saves what Claude wrote as a new version. Nothing earlier is lost. */
+export function saveWritten(
   db: DatabaseSync,
   prospectId: number,
-  angleId: number,
+  angleId: number | null,
   channel: Channel,
-  { subject, body }: DraftText,
+  written: Written,
 ): boolean {
-  // Either may have been deleted while Claude was writing.
-  const { changes } = db
-    .prepare(
-      `INSERT INTO drafts (prospect_id, angle_id, channel, subject, body)
-       SELECT id, (SELECT id FROM angles WHERE id = ?), ?, ?, ? FROM prospects WHERE id = ?
-       ON CONFLICT (prospect_id, channel, kind) DO UPDATE SET
-         angle_id = excluded.angle_id, subject = excluded.subject, body = excluded.body,
-         edited = 0, updated_at = excluded.updated_at`,
-    )
-    .run(angleId, channel, subject, body, prospectId);
-  return changes > 0;
+  return transaction(db, () => {
+    // Either may have been deleted while Claude was writing.
+    if (!db.prepare("SELECT 1 FROM prospects WHERE id = ?").get(prospectId)) return false;
+    const angle = angleId !== null && db.prepare("SELECT 1 FROM angles WHERE id = ?").get(angleId) ? angleId : null;
+    const current = readDrafts(db, prospectId).find((draft) => draft.channel === channel);
+    if (current) keepEdits(db, current);
+    const id =
+      current?.id ??
+      Number(
+        db
+          .prepare("INSERT INTO drafts (prospect_id, channel, body) VALUES (?, ?, '')")
+          .run(prospectId, channel).lastInsertRowid,
+      );
+    db.prepare("UPDATE drafts SET angle_id = ? WHERE id = ?").run(angle, id);
+    show(db, id, addVersion(db, id, { ...written, author: "ai" }), written);
+    return true;
+  });
+}
+
+export function restoreVersion(db: DatabaseSync, id: number, versionId: number): boolean {
+  return transaction(db, () => {
+    const draft = readDraft(db, id);
+    const version = draft?.versions.find((one) => one.id === versionId);
+    if (!draft || !version) return false;
+    keepEdits(db, draft);
+    show(db, id, versionId, version);
+    return true;
+  });
 }
 
 export function editDraft(db: DatabaseSync, id: number, { subject, body }: DraftText): boolean {
   const { changes } = db
-    .prepare("UPDATE drafts SET subject = ?, body = ?, edited = 1, updated_at = ? WHERE id = ?")
+    .prepare("UPDATE drafts SET subject = ?, body = ?, updated_at = ? WHERE id = ?")
     .run(subject, body, new Date().toISOString(), id);
+  return changes > 0;
+}
+
+export function addActiveSeconds(db: DatabaseSync, id: number, seconds: number): boolean {
+  const { changes } = db.prepare("UPDATE drafts SET active_seconds = active_seconds + ? WHERE id = ?").run(seconds, id);
   return changes > 0;
 }
 

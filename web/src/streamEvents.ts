@@ -1,17 +1,17 @@
-import type { AiEvent } from "../../server/ai/events.ts";
+import type { AiError } from "../../server/ai/events.ts";
 
-const LOST: AiEvent = {
+const LOST: AiError = {
   type: "error",
   code: "unknown",
   message: "Lost contact with the app's server. Check that it's still running in the terminal.",
 };
 
 /** Posts to the server and yields each event as it arrives. Aborting `signal` ends it quietly. */
-export async function* streamEvents(
+export async function* streamEvents<T extends { type: string }>(
   url: string,
   body: unknown,
   signal: AbortSignal,
-): AsyncGenerator<AiEvent> {
+): AsyncGenerator<T | AiError> {
   try {
     const response = await fetch(url, {
       method: "POST",
@@ -34,8 +34,8 @@ export async function* streamEvents(
       const lines = (buffer + value).split("\n");
       buffer = lines.pop()!;
       for (const line of lines) {
-        const event = JSON.parse(line) as AiEvent;
-        if (event.type !== "text") finished = true;
+        const event = JSON.parse(line) as T;
+        if (event.type === "done" || event.type === "error") finished = true;
         yield event;
       }
     }

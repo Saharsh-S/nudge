@@ -78,6 +78,12 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
     if (source && !source.edited) findButton.current?.focus();
   }, [source]);
 
+  async function pasteCopied() {
+    const text = await agent!.readCopied();
+    if (text) start({ text, edited: false });
+    else setError("Nothing is copied yet. Select some text about someone and copy it first.");
+  }
+
   async function open(id: number) {
     try {
       const found = await api<Prospect>("GET", `/api/prospects/${id}`);
@@ -296,7 +302,11 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
             setup={setup}
             onConnected={onConnected}
             onOpenTab={onOpenTab}
-            onWriting={setWriting}
+            onBusy={setWriting}
+            onDifferentReason={() => {
+              setRechoosing(true);
+              window.scrollTo({ top: 0 });
+            }}
           />
         )}
         <div className="actions footer">
@@ -325,16 +335,29 @@ export function Person({ copied, setup, onConnected, onOpenTab }: Props) {
       {notices}
       <Blob size={96} />
       <h2>Who's next?</h2>
-      {agent?.shortcut ? (
-        <p>
-          Copy someone's profile, then press <kbd>{agent.shortcut}</kbd>
-        </p>
+      {agent ? (
+        <>
+          <p>Select the text on someone's profile and copy it. Then come back and press this.</p>
+          <button type="button" className="primary" onClick={() => void pasteCopied()}>
+            Use what I copied
+          </button>
+          {agent.shortcut && (
+            <p className="note tip">
+              Faster: after copying, press <kbd>{agent.shortcut}</kbd> in any app.
+            </p>
+          )}
+          <button type="button" className="quiet" onClick={() => start({ text: "", edited: false })}>
+            Type or paste it myself
+          </button>
+        </>
       ) : (
-        <p>Paste something about a person you'd like to meet.</p>
+        <>
+          <p>Paste something about a person you'd like to meet.</p>
+          <button type="button" className="primary" onClick={() => start({ text: "", edited: false })}>
+            Paste text
+          </button>
+        </>
       )}
-      <button type="button" onClick={() => start({ text: "", edited: false })}>
-        Paste text instead
-      </button>
       {recent.length > 0 && (
         <>
           <h4>Recent</h4>

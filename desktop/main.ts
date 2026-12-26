@@ -206,6 +206,7 @@ function listen() {
   let drag: { from: Point; spot: Point; moved: boolean; timer: NodeJS.Timeout } | null = null;
 
   ipcMain.on("hide-panel", () => panel.hide());
+  ipcMain.handle("read-copied", async () => (lastCopied = plain(await clipboard.readText())));
   ipcMain.handle("copy", async (_event, text: string) => {
     // Some Windows apps show Mac-style line breaks as one long line.
     await clipboard.writeText(mac ? text : text.replace(/\r?\n/g, "\r\n"));
@@ -304,7 +305,8 @@ const sendBlobState = () =>
 // ---------- Actions ----------
 
 function announceChange() {
-  for (const window of [panel, blob]) window?.webContents.send("change");
+  // Something can still be saving while the app quits.
+  for (const window of [panel, blob]) if (window && !window.isDestroyed()) window.webContents.send("change");
 }
 
 function openPanel(tab?: Tab) {
@@ -329,7 +331,7 @@ async function openNextStep() {
 
 const plain = (text: string) => text.replaceAll("\r\n", "\n").trim();
 
-/** What the shortcut does. This is the only place the clipboard is read. */
+/** What the shortcut does. The clipboard is read only here and for "Use what I copied". */
 async function onShortcut() {
   if (!panel) return;
   if (panel.isVisible() && panel.isFocused()) return panel.hide();

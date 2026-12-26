@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Channel } from "../channels.ts";
 import { isUsed, type Trait } from "../profileTypes.ts";
+import type { DraftText } from "../draftTypes.ts";
 import type { Angle, Person } from "../prospectTypes.ts";
 import type { AiEvent } from "./events.ts";
 import { streamText } from "./stream.ts";
@@ -9,12 +10,27 @@ export type Brief = {
   channel: Channel;
   noteLimit: number;
   person: Person;
-  angle: Pick<Angle, "point" | "quote" | "origin">;
+  /** Null only when changing a draft whose reason was removed. */
+  angle: Pick<Angle, "point" | "quote" | "origin"> | null;
   aboutMe: string;
   traits: Trait[];
   samples: { channel: Channel; text: string }[];
   /** Messages already written to other people. */
   earlier: string[];
+  revise: Revision | null;
+};
+export type Revision = {
+  /** The message as it stands, with the user's own words swapped for markers. */
+  draft: DraftText;
+  keep: string[];
+  /** What the user asked for, in full. Empty means write it afresh. */
+  instruction: string;
+  /** The user stopped it partway. */
+  unfinished: boolean;
+  /** Everything saved about the person, only for requests that may need it. */
+  source: string;
+  /** Set when only one part of the message should change. */
+  selected: { before: string; text: string; after: string } | null;
 };
 
 const MAX_SAMPLE = 3000;
@@ -32,7 +48,26 @@ function format(channel: Channel, noteLimit: number): string {
   }
 }
 
-const system = (channel: Channel, noteLimit: number) => `You write a first message asking someone for a short coffee chat. The user will send it as their own, so it must sound like them and be true.
+const REPLY = "Reply with the message only, as plain text. No notes, options, quotation marks around it or markdown.";
+
+const REVISE = `Changing a message
+- draft is the message as it stands. instruction is the user's own request: follow it over the length and style guidance above, but never break the rules under Facts. Something the user states in it is true.
+- If instruction is empty, write the message afresh from reason, in different words from draft.
+- Otherwise change what the instruction calls for and leave the rest close to how it was.
+- source, when present, is everything saved about the person. Use it only if the instruction asks for something in it, and state only what it says. If what they ask for isn't there, do what you can without inventing it.
+- If unfinished is true, the user stopped the message partway. Keep what fits, then carry on to a complete message.
+- Markers such as [[KEEP_1]] stand for words the user typed, listed in order in keep. Put every marker in your message exactly once, where those words belong. Never write the words out, change them, or say the same thing twice.
+
+${REPLY}`;
+
+const SELECTED = `Changing one part
+- Rewrite only selected.text, following instruction, which is the user's own request. Something the user states in it is true, but never break the rules under Facts.
+- It sits between selected.before and selected.after, which stay exactly as they are, so it must read naturally between them and not repeat them.
+- source, when present, is everything saved about the person. Use it only if the instruction asks for something in it, and state only what it says.
+
+Reply with the replacement for selected.text only, as plain text. No notes, options, quotation marks around it or markdown. The format above describes the whole message, not your reply.`;
+
+const system = ({ channel, noteLimit, revise }: Brief) => `You write a first message asking someone for a short coffee chat. The user will send it as their own, so it must sound like them and be true.
 
 You receive JSON:
 - person: who it's to
@@ -58,20 +93,27 @@ Message
 
 ${format(channel, noteLimit)}
 
-Reply with the message only, as plain text. No notes, options, quotation marks around it or markdown.`;
+${!revise ? REPLY : revise.selected ? SELECTED : REVISE}`;
 
-/** Streams a message in the user's voice. The full source text is deliberately left out, so it can't leak in. */
+/** Streams a message in the user's voice. The full source text is left out unless a request may need it, so it can't leak in. */
 export function writeDraft(claude: Anthropic, brief: Brief, signal: AbortSignal): AsyncGenerator<AiEvent> {
-  const { channel, noteLimit, person, angle, aboutMe, traits, samples, earlier } = brief;
+  const { channel, person, angle, aboutMe, traits, samples, earlier, revise } = brief;
   const prompt = JSON.stringify({
     person: { name: person.name, role: person.role, company: person.company },
-    reason: { topic: angle.point, quote: angle.quote, writtenByUser: angle.origin === "user" },
+    reason: angle && { topic: angle.point, quote: angle.quote, writtenByUser: angle.origin === "user" },
     aboutMe,
     voice: traits
       .filter((trait) => isUsed(trait) && (trait.channel === null || trait.channel === channel))
       .map(({ section, text }) => ({ section, text })),
     samples: samples.map(({ channel, text }) => ({ channel, text: text.slice(0, MAX_SAMPLE) })),
     earlier: earlier.map((text) => text.slice(0, MAX_EARLIER)),
+    ...(revise && request(revise)),
   });
-  return streamText(claude, { task: "draft", system: system(channel, noteLimit), prompt, signal });
+  return streamText(claude, { task: "draft", system: system(brief), prompt, signal });
+}
+
+/** Only the fields that matter for this request. */
+function request({ draft, keep, instruction, unfinished, source, selected }: Revision) {
+  const extra = source && { source };
+  return selected ? { selected, instruction, ...extra } : { draft, keep, instruction, unfinished, ...extra };
 }

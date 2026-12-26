@@ -20,11 +20,12 @@ If you share the Mac app, other Macs will block it for the same reason until the
 ## Use it
 - **Click the blob** to open the panel. Drag it anywhere. Right-click it for the menu.
 - **Copy text in any app and press Cmd+Shift+Space** (Mac) or **Ctrl+Shift+Space** (Windows) to open the panel with that text. Press "Find reasons", then pick one or write your own. Choose email or LinkedIn and press "Write it". If another app uses that shortcut, the menu shows the backup.
+- **Stop or redirect it any time.** Press Stop (**Cmd+.** or **Ctrl+.**), or just type what you want instead. Afterwards, use the quick buttons or select a sentence to change only that part. Anything you typed yourself stays as it is, and Undo and "Earlier versions" bring back older text.
 - **Edit the draft however you like.** It saves as you type. Press **Cmd+Return** (Mac) or **Ctrl+Enter** (Windows) to copy it and hide the panel, then paste it where you want it.
 - **Press Esc** to hide the panel.
 - The icon in the menu bar or system tray has "Hide the blob", "Start when I log in" and "Quit".
 
-The app reads your clipboard only when you press the shortcut, and sends the text to Claude only when you press "Find reasons". Drafting sends Claude your chosen reason, voice profile, About me, up to three samples and up to three recent drafts. It never reads your screen, or types or clicks in other apps.
+The app reads your clipboard only when you press the shortcut or "Use what I copied", and sends the text to Claude only when you press "Find reasons". Drafting sends Claude your chosen reason, voice profile, About me, up to three samples and up to three recent drafts. If you type a change you want, it also sends what you saved about the person, in case your request needs it. It never reads your screen, or types or clicks in other apps.
 
 ## Connect Claude
 You need a [Claude Console](https://platform.claude.com) account with credit. It is separate from a claude.ai subscription. Create an [API key](https://platform.claude.com/keys/api-keys) and paste it under **Voice**. It is stored encrypted, using Keychain on Mac or Windows' own protection.

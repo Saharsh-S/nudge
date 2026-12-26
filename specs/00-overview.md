@@ -73,7 +73,7 @@ Draft kinds: `first`, `follow_up`, `reply`, `thank_you`.
 - Log token use for each call, but never message text.
 
 ## Privacy and safety
-- The agent reads the clipboard only when the user presses the shortcut. It never watches the clipboard, reads the screen, or types or clicks in other apps.
+- The agent reads the clipboard only when the user presses the shortcut or "Use what I copied". It never watches the clipboard, reads the screen, or types or clicks in other apps.
 - The server listens only on `127.0.0.1` and rejects unexpected `Host` and `Origin` headers, so other websites can't use it.
 - Drafting sends the relevant samples, About me and prospect text to the Claude API. Claude Opus 5.6 requires 30-day data retention. The app says this before the first sample is saved.
 - Everything can be exported and deleted.

@@ -48,7 +48,7 @@ globalThis.fetch = async (input, init) => {
   const url = String(input instanceof Request ? input.url : input);
   if (url.startsWith(URL_BASE)) return realFetch(input, init);
   const ok = JSON.stringify([...new Headers(init?.headers)]).includes(GOOD_KEY);
-  if (ok && url.includes("/v1/messages") && JSON.parse(String(init?.body)).stream) return draftReply(init?.signal);
+  if (ok && url.includes("/v1/messages") && JSON.parse(String(init?.body)).stream) return draftReply(JSON.parse(JSON.parse(String(init?.body)).messages[0].content), init?.signal);
   if (ok && url.includes("/v1/messages")) {
     await sleep(400);
     const thin = !String(init?.body).includes("school streets");
@@ -69,7 +69,14 @@ globalThis.fetch = async (input, init) => {
 
 const DRAFT = "Hey Ana,\n\nI read that you led the redesign of twelve school streets. I'm a biology student looking at how streets change what kids do outside, and I'd love to hear how the first one came together.\n\nWould you be up for a 15-minute chat sometime next week?\n\nThanks,\nJo";
 /** Streams a draft a few words at a time, like the real thing. */
-function draftReply(signal?: AbortSignal | null): Response {
+function draftReply(asked: { instruction?: string; selected?: object }, signal?: AbortSignal | null): Response {
+  const reply = asked.selected
+    ? "Could we talk for 10 minutes?"
+    : asked.instruction?.includes("shorter")
+      ? "Subject: Your school streets\n\nHey Ana,\n\nLoved the school streets work. [[KEEP_1]]\n\nThanks,\nJo"
+      : asked.instruction?.includes("robotics")
+        ? "Subject: Your robotics project\n\nHey Ana,\n\nHow did the robotics project start?\n\nThanks,\nJo"
+        : `Subject: Your school streets\n\n${DRAFT}`;
   const line = (type: string, data: object) =>
     new TextEncoder().encode(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
   const message = {
@@ -81,7 +88,7 @@ function draftReply(signal?: AbortSignal | null): Response {
       stream.enqueue(line("message_start", { message }));
       stream.enqueue(line("content_block_start", { index: 0, content_block: { type: "text", text: "" } }));
       await sleep(700);
-      for (const text of `Subject: Your school streets\n\n${DRAFT}`.match(/\S+\s*/g)!) {
+      for (const text of reply.match(/\S+\s*/g)!) {
         if (signal?.aborted) return stream.error(signal.reason);
         stream.enqueue(line("content_block_delta", { index: 0, delta: { type: "text_delta", text } }));
         await sleep(20);
@@ -174,6 +181,7 @@ async function run() {
   await mouse("mouseUp");
   const moved = blob.getBounds();
   check("dragging moves it without closing the panel", moved.x === before.x - 60 && moved.y === before.y - 90 && panel.isVisible());
+  await until(() => fs.existsSync(path.join(profile, "window.json")));
   check("its place is remembered", JSON.parse(fs.readFileSync(path.join(profile, "window.json"), "utf8")).spot.x === moved.x + BUTTON.x);
 
   const area = screen.getPrimaryDisplay().workArea;
@@ -271,6 +279,14 @@ async function run() {
   await click("Done");
   await says(panel, "Recent");
   await shot(panel, "recent");
+  copied = " ";
+  await click("Use what I copied");
+  await says(panel, "Nothing is copied yet");
+  copied = "Sam Okoye\nRuns a repair cafe";
+  await click("Use what I copied");
+  await pasted("Runs a repair cafe");
+  check("a button does the same as the shortcut", true);
+  await click("Cancel");
 
   // Writing a message
   const traits = [{ id: "a", section: "openings", channel: null, text: "Opens with Hey", evidence: [], outOf: 5, status: "confirmed" }];
@@ -295,17 +311,57 @@ async function run() {
   await until(async () => (await text()).includes("Hey Ana"));
   check("words appear while it's still writing", (await text()).length < DRAFT.length);
   await shot(panel, "writing");
-  await click("Cancel");
-  await says(panel, "Write it");
-  check("Cancel leaves nothing behind", (await text()) === "");
-  await until(async () => ((await (await realFetch(`${URL_BASE}/api/next-step`)).json()) as { step: string }).step !== "drafting");
-  await click("Write it");
+  check("you can type a redirect straight away", await js(panel, `document.activeElement.id === "instruction"`));
+  await click("Stop");
+  await says(panel, "Finish it");
+  const partial = await text();
+  check("Stop keeps the text so far", partial.startsWith("Hey Ana") && partial.length < DRAFT.length);
+  await shot(panel, "stopped");
+  await click("Write again");
+  await until(async () => (await text()).includes("Hey Ana") && (await js<string>(panel, "document.body.innerText")).includes("Writing…"));
+  await type("#instruction", "mention the robotics project instead");
+  await shot(panel, "redirecting");
+  await click("Redirect");
+  await until(async () => (await text()).includes("robotics project start"));
+  await says(panel, "Copy message");
+  check("a redirect while it's writing takes over", !(await text()).includes("twelve school streets"));
+  await click("Write again");
+  await until(async () => (await text()) === DRAFT);
   await says(panel, "Copy message");
   check("the whole message arrives, with its subject", (await text()) === DRAFT && (await js(panel, `document.querySelector("[aria-label=Subject]").value`)) === "Your school streets");
   check("the message stayed in view as it grew", await js(panel, `document.querySelector("#draft-body").getBoundingClientRect().bottom <= innerHeight`));
   await shot(panel, "draft");
   await js(panel, "scrollTo(0, 9999)");
   await shot(panel, "draft-end");
+
+  // Correcting it
+  await type("#draft-body", DRAFT.replace("I'd love to hear how the first one came together.", "MINE: I bike there daily!"));
+  await says(panel, "Keep what I typed");
+  await click("Shorter");
+  await until(async () => (await text()).includes("Loved the school streets work."));
+  await says(panel, "Copy message");
+  const kept = "I'm a biology student looking at how streets change what kids do outside, and MINE: I bike there daily!";
+  check("Shorter keeps the sentence you typed", (await text()) === `Hey Ana,\n\nLoved the school streets work. ${kept}\n\nThanks,\nJo`);
+  await js(panel, `{ const e = document.querySelector("#draft-body"); e.focus(); const i = e.value.indexOf("Loved"); e.setSelectionRange(i, i); }`);
+  for (let i = 0; i < 30; i++) {
+    for (const type of ["keyDown", "keyUp"] as const) panel.webContents.sendInputEvent({ type, keyCode: "Right", modifiers: ["shift"] });
+  }
+  await says(panel, "Only this part");
+  await shot(panel, "part");
+  await type("#instruction", "ask for 10 minutes");
+  await click("Change");
+  await until(async () => (await text()).includes("10 minutes?"));
+  await says(panel, "Copy message");
+  check("changing a part leaves the rest alone", (await text()) === `Hey Ana,\n\nCould we talk for 10 minutes? ${kept}\n\nThanks,\nJo`);
+  await click("Undo");
+  await until(async () => (await text()).includes("Loved the school"));
+  await click("Undo");
+  await until(async () => (await text()).startsWith("Hey Ana,\n\nI read that") && (await text()).includes("MINE"));
+  check("Undo steps back through versions", true);
+  await js(panel, `document.querySelector("details").open = true; scrollTo(0, 9999)`);
+  await says(panel, "Your edits");
+  await shot(panel, "versions");
+  await js(panel, `document.querySelector("details").open = false`);
   await type("#draft-body", "Hey Ana,\nMy own words");
   await says(panel, "Saved");
   const stored2 = async () => (await (await realFetch(`${URL_BASE}/api/prospects/1`)).json()) as { drafts: { body: string }[] };
@@ -318,6 +374,14 @@ async function run() {
   const modifiers: ("meta" | "control")[] = [process.platform === "darwin" ? "meta" : "control"];
   panel.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter", modifiers });
   await until(() => !panel.isVisible());
+  const seconds = () => {
+    const db = new DatabaseSync(path.join(dir, "data", "coffeechat.db"));
+    const total = Number(db.prepare("SELECT sum(active_seconds) AS n FROM drafts").get()!.n);
+    db.close();
+    return total;
+  };
+  await until(() => seconds() > 0);
+  check("active time is saved when the panel hides", seconds() < 60);
   check("the copy shortcut copies the message and hides the panel", copied.replaceAll("\r\n", "\n") === "Hey Ana,\nMy own words");
   if (process.platform === "darwin") {
     await until(() => !app.isActive() && blob.isVisible());
