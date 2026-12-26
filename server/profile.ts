@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { CHANNEL_LABELS, CHANNELS, type Channel } from "./channels.ts";
+import { transaction } from "./db.ts";
 import {
   confidence,
   isUsed,
@@ -53,18 +54,6 @@ const toProfile = (row: Row): Profile => ({
   createdAt: row.created_at,
   approvedAt: row.approved_at,
 });
-
-function transaction<T>(db: DatabaseSync, work: () => T): T {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const result = work();
-    db.exec("COMMIT");
-    return result;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
 
 function current(db: DatabaseSync, status: "draft" | "active"): Profile | null {
   const row = db.prepare("SELECT * FROM profiles WHERE status = ?").get(status) as Row | undefined;

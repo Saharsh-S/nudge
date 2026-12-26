@@ -1,0 +1,78 @@
+/* Everything is sized in em, so the blob scales with its font size. */
+.blob {
+  position: relative;
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1;
+}
+
+.blob-body {
+  position: absolute;
+  inset: 0;
+  border-radius: 58% 42% 52% 48% / 50% 56% 44% 50%;
+  background: radial-gradient(circle at 32% 24%, #ffeeda 0%, #ffc49b 24%, #fb8f6b 56%, #e2606b 100%);
+  box-shadow:
+    inset -0.08em -0.1em 0.2em rgb(160 40 80 / 0.35),
+    inset 0.07em 0.08em 0.16em rgb(255 255 255 / 0.5);
+  animation: morph 9s ease-in-out infinite;
+}
+
+.blob-eyes {
+  position: absolute;
+  top: 0.41em;
+  left: 0.33em;
+  display: flex;
+  gap: 0.17em;
+  transition: transform 0.4s ease;
+}
+
+.blob-eyes i {
+  width: 0.085em;
+  height: 0.15em;
+  border-radius: 50%;
+  background: #4a1f24;
+  animation: blink 5.5s infinite;
+}
+
+.blob[data-thinking="true"] .blob-body {
+  animation-duration: 2.2s;
+}
+
+.blob[data-thinking="true"] .blob-eyes {
+  transform: translate(0.05em, -0.08em);
+}
+
+@keyframes morph {
+  0%,
+  100% {
+    border-radius: 58% 42% 52% 48% / 50% 56% 44% 50%;
+    transform: rotate(0deg);
+  }
+  33% {
+    border-radius: 46% 54% 58% 42% / 56% 46% 54% 44%;
+    transform: rotate(4deg) scale(1.02, 0.98);
+  }
+  66% {
+    border-radius: 54% 46% 43% 57% / 45% 53% 47% 55%;
+    transform: rotate(-4deg) scale(0.98, 1.02);
+  }
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob-body,
+  .blob-eyes i {
+    animation: none;
+  }
+}

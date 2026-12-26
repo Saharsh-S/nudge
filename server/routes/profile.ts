@@ -3,6 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { Hono } from "hono";
 import { z } from "zod";
 import { learnVoice } from "../ai/learnVoice.ts";
+import type { Activity } from "../nextStep.ts";
 import {
   activate,
   decide,
@@ -22,9 +23,8 @@ const Decision = z.union([
 const Id = z.coerce.number().int().positive().catch(0);
 const MISSING = "That profile has changed. Reload the page.";
 
-export function profileRoutes(db: DatabaseSync, claude: Anthropic) {
+export function profileRoutes(db: DatabaseSync, claude: Anthropic, activity: Activity) {
   const routes = new Hono();
-  let learning = false;
 
   routes.get("/", (c) => c.json(readState(db)));
 
@@ -33,8 +33,9 @@ export function profileRoutes(db: DatabaseSync, claude: Anthropic) {
     const samples = readSamples(db);
     if (!privacyAccepted(db)) return c.json({ error: "Read and accept the privacy notice first." }, 400);
     if (samples.length < MIN_SAMPLES) return c.json({ error: `Add at least ${MIN_SAMPLES} samples first.` }, 400);
-    if (learning) return c.json({ error: "The app is already learning your voice. Give it a minute." }, 409);
-    learning = true;
+    if (activity.learning) return c.json({ error: "The app is already learning your voice. Give it a minute." }, 409);
+    activity.learning = true;
+    activity.onChange();
     try {
       const reply = await learnVoice(claude, samples, readDecisions(db), c.req.raw.signal);
       if (!reply) return c.json({ error: "Cancelled." }, 409);
@@ -44,7 +45,7 @@ export function profileRoutes(db: DatabaseSync, claude: Anthropic) {
       }
       return c.json({ type: "done" });
     } finally {
-      learning = false;
+      activity.learning = false;
     }
   });
 

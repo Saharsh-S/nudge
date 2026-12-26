@@ -1,27 +1,34 @@
 import { useState } from "react";
 import { CHANNEL_LABELS } from "../../server/channels.ts";
+import { MIN_SAMPLES } from "../../server/profileTypes.ts";
 import type { Sample } from "../../server/routes/samples.ts";
 import { api } from "./api.ts";
 import { SampleForm } from "./SampleForm.tsx";
 
-type Props = { samples: Sample[]; disabled: boolean; onChange: () => Promise<void> };
+type Props = { samples: Sample[]; onChange: () => Promise<void> };
 
 function guidance(count: number): string {
-  if (count < 5) return `${count} of 5 samples needed to start. 10–20 is better.`;
-  if (count < 10) return `${count} samples. That's enough to start, and 10–20 is better.`;
-  return `${count} samples. That's plenty to learn from.`;
+  if (count < MIN_SAMPLES) return `${count} of ${MIN_SAMPLES} to start. 10–20 is even better.`;
+  if (count < 10) return `${count} saved. Enough to start, and 10–20 is even better.`;
+  return `${count} saved. That's plenty.`;
 }
 
-export function Samples({ samples, disabled, onChange }: Props) {
+export function Samples({ samples, onChange }: Props) {
   return (
     <section>
-      <h2>Writing samples</h2>
-      <p>Add messages you actually sent. They don't need to be polished.</p>
-      <p role="status">
-        <strong>{guidance(samples.length)}</strong>
+      <h2>How do you write?</h2>
+      <p>Paste messages you really sent. Messy is fine.</p>
+      {samples.length < MIN_SAMPLES && (
+        <div className="progress" aria-hidden="true">
+          {Array.from({ length: MIN_SAMPLES }, (_, index) => (
+            <i key={index} data-done={index < samples.length} />
+          ))}
+        </div>
+      )}
+      <p role="status" className="note">
+        {guidance(samples.length)}
       </p>
       <SampleForm
-        disabled={disabled}
         onSave={async (channel, texts) => {
           await api("POST", "/api/samples", { channel, texts });
           await onChange();
@@ -67,7 +74,7 @@ function SampleItem({ sample, onChange }: { sample: Sample; onChange: () => Prom
   }
   return (
     <li>
-      <strong>{CHANNEL_LABELS[sample.channel]}</strong>
+      <span className="note">{CHANNEL_LABELS[sample.channel]}</span>
       <p className="sample-text">{sample.text}</p>
       {error && (
         <p role="alert" className="error-text">
@@ -75,10 +82,10 @@ function SampleItem({ sample, onChange }: { sample: Sample; onChange: () => Prom
         </p>
       )}
       <div className="actions">
-        <button type="button" onClick={() => setEditing(true)}>
+        <button type="button" className="quiet" onClick={() => setEditing(true)}>
           Edit
         </button>
-        <button type="button" onClick={() => void remove()}>
+        <button type="button" className="quiet" onClick={() => void remove()}>
           Delete
         </button>
       </div>

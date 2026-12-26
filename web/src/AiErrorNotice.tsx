@@ -1,12 +1,15 @@
 import type { AiError } from "../../server/ai/events.ts";
+import { agent } from "./agent.ts";
+import { ConnectClaude } from "./ConnectClaude.tsx";
 
-export function AiErrorNotice({ error, onRetry }: { error: AiError; onRetry: () => void }) {
+type Props = { error: AiError; onRetry: () => void; onConnected: () => Promise<void> };
+
+export function AiErrorNotice({ error, onRetry, onConnected }: Props) {
   return (
-    <div role="alert" className="error">
+    <div role="alert" className="card">
       <p>{error.message}</p>
-      {(error.code === "no_credentials" || error.code === "bad_credentials") && (
-        <SetupSteps />
-      )}
+      {(error.code === "no_credentials" || error.code === "bad_credentials") &&
+        (agent ? <ConnectClaude onConnected={() => void onConnected().then(onRetry)} /> : <SetupSteps />)}
       <button type="button" onClick={onRetry}>
         Retry
       </button>
@@ -14,6 +17,7 @@ export function AiErrorNotice({ error, onRetry }: { error: AiError; onRetry: () 
   );
 }
 
+/** For the browser version, which can't store a key itself. */
 function SetupSteps() {
   // The app and the browser are always on the same computer.
   const windows = navigator.userAgent.includes("Windows");

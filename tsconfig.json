@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["server", "web", "test", "vite.config.ts"]
+  "include": ["server", "desktop", "web", "test", "vite.config.ts"]
 }

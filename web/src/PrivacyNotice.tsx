@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "./api.ts";
+import { Blob } from "./Blob.tsx";
 
 export function PrivacyNotice({ onAccept }: { onAccept: () => void }) {
   const [error, setError] = useState("");
@@ -14,21 +15,21 @@ export function PrivacyNotice({ onAccept }: { onAccept: () => void }) {
   }
 
   return (
-    <section className="warning" aria-labelledby="privacy-title">
-      <h2 id="privacy-title">Before you save anything</h2>
-      <p>What you save is stored on this computer. Saving it doesn't send it anywhere.</p>
+    <section className="empty">
+      <Blob size={96} />
+      <h2>Hi, I help you write like you</h2>
+      <p>What you save is stored on this computer.</p>
       <p>
-        When you ask the app to learn your voice or write a draft, it sends the text it needs to Anthropic's Claude
-        API. That can include your samples, About me and what you paste about someone. Anthropic keeps that data for
-        30 days with the model this app uses.
+        When I learn your voice or write a draft, I send the text I need to Anthropic's Claude API: your samples,
+        what you tell me about yourself and what you paste about someone. Anthropic keeps it for 30 days with the
+        model I use. Leave out anything confidential.
       </p>
-      <p>Leave out anything confidential. You can delete samples at any time.</p>
       {error && (
         <p role="alert" className="error-text">
           {error}
         </p>
       )}
-      <button type="button" onClick={() => void accept()}>
+      <button type="button" className="primary" onClick={() => void accept()}>
         I understand
       </button>
     </section>

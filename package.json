@@ -1,6 +1,9 @@
 {
   "name": "coffeechat-ai",
+  "productName": "CoffeeChat AI",
   "version": "0.1.0",
+  "description": "A small companion that helps you write coffee-chat messages in your own voice.",
+  "author": "CoffeeChat AI",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,17 +14,20 @@
     "predev": "node scripts/check-node.mjs",
     "dev": "node scripts/dev.mjs",
     "prestart": "node scripts/check-node.mjs && vite build --logLevel warn",
-    "start": "node server/index.ts",
+    "start": "electron .",
+    "preweb": "node scripts/check-node.mjs && vite build --logLevel warn",
+    "web": "node server/index.ts",
     "pretest": "node scripts/check-node.mjs",
-    "test": "node --test \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "test": "node --test \"test/*.test.ts\"",
+    "pretest:desktop": "node scripts/check-node.mjs && vite build --logLevel warn",
+    "test:desktop": "electron test/desktop/smoke.ts",
+    "typecheck": "tsc --noEmit",
+    "make-app": "node scripts/make-app.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@hono/node-server": "^2.2.0",
     "hono": "^5.0.5",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -29,7 +35,52 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
+  },
+  "main": "desktop/main.ts",
+  "build": {
+    "appId": "ai.coffeechat.desktop",
+    "productName": "CoffeeChat AI",
+    "asar": false,
+    "directories": {
+      "output": "release",
+      "buildResources": "desktop/icons"
+    },
+    "files": [
+      "package.json",
+      "desktop/**",
+      "server/**",
+      "dist/**",
+      "!**/*.map"
+    ],
+    "artifactName": "CoffeeChat-AI-${version}-${arch}.${ext}",
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "desktop/icons/app.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "extendInfo": {
+        "LSUIElement": true
+      },
+      "hardenedRuntime": false
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "desktop/icons/app.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "npmRebuild": false
   }
 }

@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { api } from "./api.ts";
 
-export function AboutMe({ initial, disabled }: { initial: string; disabled: boolean }) {
+export function AboutMe({ initial }: { initial: string }) {
   const [text, setText] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [message, setMessage] = useState("");
@@ -22,12 +22,11 @@ export function AboutMe({ initial, disabled }: { initial: string; disabled: bool
 
   return (
     <section>
-      <h2>About me</h2>
+      <h2>About you</h2>
       <form onSubmit={submit}>
-        <label htmlFor="about-me">
-          True facts you'd be happy to see in a message: school, work, interests, and what you want from coffee
-          chats.
-        </label>
+        <p>
+          <label htmlFor="about-me">True things I can mention in your messages.</label>
+        </p>
         <textarea
           id="about-me"
           rows={8}
@@ -44,8 +43,8 @@ export function AboutMe({ initial, disabled }: { initial: string; disabled: bool
           </p>
         )}
         <div className="actions">
-          <button type="submit" disabled={disabled || !changed}>
-            Save About me
+          <button type="submit" className="primary" disabled={!changed}>
+            Save
           </button>
           <span role="status" className="note">
             {changed ? "Not saved yet" : message}

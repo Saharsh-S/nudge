@@ -1,44 +1,49 @@
 # CoffeeChat AI
 
-A private app that helps you write coffee-chat messages in your own voice. It runs on your own Mac or Windows computer, and you send every message yourself.
+A small blob that lives on your screen and helps you write coffee-chat messages in your own voice. It tells you the next step, and you send every message yourself. Works on Mac and Windows.
 
-## Start it
-You need [Node 24](https://nodejs.org). Open a terminal in this folder (on Windows, use Command Prompt) and run:
+## Make the app
+You need [Node 24](https://nodejs.org) once, to build it. Open a terminal in this folder (on Windows, use Command Prompt) and run:
 
 ```
 npm install
-npm start
+npm run make-app
 ```
 
-Then open http://127.0.0.1:4317. Press Ctrl+C in the terminal to stop.
+The installer appears in the `release` folder. Build the Mac app on a Mac and the Windows app on Windows.
 
-If you use nvm, run `nvm install 24` once and `nvm use 24` before starting.
+- **Mac:** open the `.dmg` and drag the app to Applications.
+- **Windows:** run the `.exe`. Windows may warn that the publisher is unknown, because the app isn't signed. Choose "More info", then "Run anyway".
+
+If you share the Mac app, other Macs will block it for the same reason until their owner allows it in System Settings, under Privacy & Security.
+
+## Use it
+- **Click the blob** to open the panel. Drag it anywhere. Right-click it for the menu.
+- **Copy text in any app and press Cmd+Shift+Space** (Mac) or **Ctrl+Shift+Space** (Windows) to open the panel with that text. Press "Find reasons", then pick one or write your own. Choose email or LinkedIn and press "Write it". If another app uses that shortcut, the menu shows the backup.
+- **Edit the draft however you like.** It saves as you type. Press **Cmd+Return** (Mac) or **Ctrl+Enter** (Windows) to copy it and hide the panel, then paste it where you want it.
+- **Press Esc** to hide the panel.
+- The icon in the menu bar or system tray has "Hide the blob", "Start when I log in" and "Quit".
+
+The app reads your clipboard only when you press the shortcut, and sends the text to Claude only when you press "Find reasons". Drafting sends Claude your chosen reason, voice profile, About me, up to three samples and up to three recent drafts. It never reads your screen, or types or clicks in other apps.
 
 ## Connect Claude
-You need a [Claude Console](https://platform.claude.com) account with credit. It is separate from a claude.ai subscription.
+You need a [Claude Console](https://platform.claude.com) account with credit. It is separate from a claude.ai subscription. Create an [API key](https://platform.claude.com/keys/api-keys) and paste it under **Voice**. It is stored encrypted, using Keychain on Mac or Windows' own protection.
 
-**Mac:** sign in with Anthropic's tool, or use an API key as shown for Windows (with `cp` instead of `copy`).
-```
-brew install anthropics/tap/ant
-ant auth login
-```
-
-**Windows:** create an [API key](https://platform.claude.com/keys/api-keys), then run these and paste the key after `ANTHROPIC_API_KEY=`:
-```
-copy .env.example .env
-notepad .env
-```
-
-Restart the app afterwards. Git ignores `.env`; never share it.
+An `ant auth login` sign-in also works.
 
 ## If something goes wrong on Windows
 - **"Running scripts is disabled on this system":** use Command Prompt instead of PowerShell, or type `npm.cmd` in place of `npm`.
-- **The port is not available:** in Command Prompt, run `set COFFEECHAT_PORT=4400`, then `npm start`, and open http://127.0.0.1:4400.
+- **The port is not available:** in Command Prompt, run `setx COFFEECHAT_PORT 4400`, then open the app again.
 
 ## Your data
-Everything you save is in the `data` folder. Git ignores it. Keep this project inside your own user folder so other people who use the computer can't open it.
+Your data is on this computer only:
+- **Mac:** `~/Library/Application Support/CoffeeChat AI/data`
+- **Windows:** `%APPDATA%\CoffeeChat AI\data`
 
-When moving to another computer, copy the project without `node_modules` and run `npm install` there. To bring your saved data, stop the app first, then copy the `data` folder too.
+Earlier versions kept it in this project's `data` folder. The app copies it over the first time and leaves the old copy alone. Once you've checked everything is there, you can delete the old folder yourself.
 
 ## For development
-`npm run dev`, `npm test` and `npm run typecheck`.
+- `npm start` runs the desktop app without building an installer. Use `nvm use 24` first if you have nvm
+- `npm test` and `npm run typecheck`
+- `npm run test:desktop` opens the real blob and panel briefly and checks them, using temporary data and a pretend clipboard. It takes about 10 seconds, and typing during it can make it fail
+- `npm run web` runs the browser version at http://127.0.0.1:4317, and `npm run dev` does the same with live reloading

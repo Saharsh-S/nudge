@@ -49,3 +49,16 @@ export function migrate(db: DatabaseSync, dir = MIGRATIONS_DIR): void {
 export function schemaVersion(db: DatabaseSync): number {
   return Number(db.prepare("PRAGMA user_version").get()!.user_version);
 }
+
+/** Runs all of `work`, or none of it. */
+export function transaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}

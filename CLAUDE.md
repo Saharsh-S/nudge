@@ -1,6 +1,6 @@
 # CoffeeChat AI
 
-A local app that helps one person write coffee-chat outreach faster, in their own voice.
+A desktop agent for Mac and Windows: a floating blob that guides the user, with a panel opened by clicking it or by a shortcut. It helps one person write coffee-chat outreach faster, in their own voice.
 
 ## How to work here
 - Build **one spec at a time**, in the order listed in `specs/README.md`. Read `specs/00-overview.md` first.
@@ -11,6 +11,6 @@ A local app that helps one person write coffee-chat outreach faster, in their ow
 
 ## Rules that never bend
 - The user sends every message. The app never sends.
-- Never read, change or automate LinkedIn pages. Text gets in and out by the user's own copy and paste.
+- Never read, change or automate LinkedIn pages, and never read the screen or type into other apps. Text gets in and out by the user's own copy and paste.
 - Never state a fact about a person that is not in the saved source text or the user's own "About me".
-- Personal data stays in `data/`, which is never committed.
+- Personal data stays on this computer, in the app data folder (or the old `data/` folder). It is never committed or put in an installer.

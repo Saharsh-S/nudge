@@ -3,12 +3,22 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { DEV_SCREEN_PORT, PORT, WEB_DIR } from "./config.ts";
+import { type Activity, nextStep } from "./nextStep.ts";
+import { draftRoutes } from "./routes/drafts.ts";
 import { profileRoutes } from "./routes/profile.ts";
+import { prospectRoutes } from "./routes/prospects.ts";
 import { samplesRoutes } from "./routes/samples.ts";
 
 const LOCAL_NAMES = ["127.0.0.1", "localhost"];
 
-export function createApp(db: DatabaseSync, claude: Anthropic, { dev = false } = {}) {
+type Options = { dev?: boolean; connected?: () => boolean; onChange?: () => void };
+
+export function createApp(
+  db: DatabaseSync,
+  claude: Anthropic,
+  { dev = false, connected = () => true, onChange = () => {} }: Options = {},
+) {
+  const activity: Activity = { learning: false, finding: false, drafting: null, connected, onChange };
   const hosts = new Set(LOCAL_NAMES.map((name) => `${name}:${PORT}`));
   const origins = new Set([...hosts].map((host) => `http://${host}`));
   if (dev) for (const name of LOCAL_NAMES) origins.add(`http://${name}:${DEV_SCREEN_PORT}`);
@@ -22,6 +32,7 @@ export function createApp(db: DatabaseSync, claude: Anthropic, { dev = false } =
       return c.json({ error: "This request did not come from the app." }, 403);
     }
     await next();
+    if (c.req.method !== "GET") onChange();
   });
 
   app.get("/api/status", (c) => {
@@ -34,8 +45,11 @@ export function createApp(db: DatabaseSync, claude: Anthropic, { dev = false } =
     }
   });
 
-  app.route("/api", samplesRoutes(db));
-  app.route("/api/profile", profileRoutes(db, claude));
+  app.get("/api/next-step", (c) => c.json(nextStep(db, activity)));
+  app.route("/api", samplesRoutes(db, connected));
+  app.route("/api/profile", profileRoutes(db, claude, activity));
+  app.route("/api/prospects", prospectRoutes(db, claude, activity));
+  app.route("/api", draftRoutes(db, claude, activity));
   app.onError((error, c) => {
     console.error("Request failed:", error);
     return c.json({ error: "Something went wrong. Check the terminal for details." }, 500);

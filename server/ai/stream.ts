@@ -4,12 +4,12 @@ import { CUT_OFF, REFUSED } from "./errors.ts";
 import type { AiEvent } from "./events.ts";
 import { logFailure, logReply } from "./log.ts";
 
-type Request = { task: Task; prompt: string; signal: AbortSignal };
+type Request = { task: Task; system?: string; prompt: string; signal: AbortSignal };
 
 /** Streams a reply. Always ends with `done` or an error, unless the user stopped it. */
 export async function* streamText(
   claude: Anthropic,
-  { task, prompt, signal }: Request,
+  { task, system, prompt, signal }: Request,
 ): AsyncGenerator<AiEvent> {
   try {
     const stream = claude.beta.messages.stream(
@@ -18,6 +18,7 @@ export async function* streamText(
         max_tokens: 16000,
         output_config: { effort: EFFORT[task] },
         ...REFUSAL_FALLBACK,
+        ...(system && { system }),
         messages: [{ role: "user", content: prompt }],
       },
       { signal },

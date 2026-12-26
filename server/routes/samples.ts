@@ -2,10 +2,19 @@ import type { DatabaseSync } from "node:sqlite";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { CHANNELS, type Channel } from "../channels.ts";
-import { removeStaleEvidence } from "../profile.ts";
+import { readNoteLimit } from "../drafts.ts";
+import { readState, removeStaleEvidence } from "../profile.ts";
 
 export type Sample = { id: number; channel: Channel; text: string };
-export type Setup = { samples: Sample[]; aboutMe: string; privacyAccepted: boolean };
+export type Setup = {
+  samples: Sample[];
+  aboutMe: string;
+  privacyAccepted: boolean;
+  connected: boolean;
+  /** Whether a voice profile has been approved. */
+  voiceReady: boolean;
+  noteLimit: number;
+};
 
 export const MAX_SAMPLE_LENGTH = 20_000;
 export const MAX_ABOUT_LENGTH = 10_000;
@@ -26,7 +35,10 @@ const readJson = (c: Context): Promise<unknown> => c.req.json().catch(() => null
 export const privacyAccepted = (db: DatabaseSync): boolean =>
   db.prepare("SELECT 1 FROM app_info WHERE key = 'privacy_accepted_at'").get() !== undefined;
 
-export function samplesRoutes(db: DatabaseSync) {
+export const readAboutMe = (db: DatabaseSync): string =>
+  String(db.prepare("SELECT text FROM about_me").get()?.text ?? "");
+
+export function samplesRoutes(db: DatabaseSync, connected: () => boolean) {
   const routes = new Hono();
 
   /** Clears removed text from profile examples and from SQLite's write-ahead file. */
@@ -38,8 +50,11 @@ export function samplesRoutes(db: DatabaseSync) {
   routes.get("/setup", (c) => {
     const setup: Setup = {
       samples: db.prepare("SELECT id, channel, text FROM samples ORDER BY id DESC").all() as Sample[],
-      aboutMe: String(db.prepare("SELECT text FROM about_me").get()?.text ?? ""),
+      aboutMe: readAboutMe(db),
       privacyAccepted: privacyAccepted(db),
+      connected: connected(),
+      voiceReady: readState(db).active !== null,
+      noteLimit: readNoteLimit(db),
     };
     return c.json(setup);
   });

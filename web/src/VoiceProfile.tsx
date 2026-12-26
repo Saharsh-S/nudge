@@ -14,9 +14,13 @@ import {
 } from "../../server/profileTypes.ts";
 import type { Sample } from "../../server/routes/samples.ts";
 import { AiErrorNotice } from "./AiErrorNotice.tsx";
+import { agent } from "./agent.ts";
 import { api } from "./api.ts";
+import { ConnectClaude } from "./ConnectClaude.tsx";
 
-export function VoiceProfile({ samples, disabled }: { samples: Sample[]; disabled: boolean }) {
+type Props = { samples: Sample[]; connected: boolean; onConnected: () => Promise<void> };
+
+export function VoiceProfile({ samples, connected, onConnected }: Props) {
   const [state, setState] = useState<ProfileState | null>(null);
   const [error, setError] = useState("");
   const [aiError, setAiError] = useState<AiError | null>(null);
@@ -71,21 +75,24 @@ export function VoiceProfile({ samples, disabled }: { samples: Sample[]; disable
   const missing = MIN_SAMPLES - samples.length;
   return (
     <section>
-      <h2>Voice profile</h2>
-      <p>
-        The app studies all your samples together and describes how you write. You decide which points are right, and
-        only those are used.
-      </p>
+      <h2>Your voice</h2>
+      <p>I'll study how you write. You decide what I got right.</p>
+      {agent && !connected && <ConnectClaude onConnected={() => void onConnected()} />}
       {missing > 0 && (
         <p>
           <strong>
-            Add {missing} more {missing === 1 ? "sample" : "samples"} under My writing to start.
+            {missing} more {missing === 1 ? "sample" : "samples"} and I can start.
           </strong>
         </p>
       )}
       <div className="actions">
-        <button type="button" disabled={disabled || missing > 0 || learning} onClick={() => void learn()}>
-          {draft || active ? "Learn my voice again" : "Learn my voice"}
+        <button
+          type="button"
+          className={draft || active ? "" : "primary"}
+          disabled={missing > 0 || learning || (agent !== undefined && !connected)}
+          onClick={() => void learn()}
+        >
+          {draft || active ? "Learn again" : "Learn my voice"}
         </button>
         {learning && (
           <button type="button" onClick={() => request.current?.abort()}>
@@ -93,10 +100,10 @@ export function VoiceProfile({ samples, disabled }: { samples: Sample[]; disable
           </button>
         )}
         <span role="status" className="note">
-          {learning && `Reading ${samples.length} samples. This can take a minute.`}
+          {learning && "Reading your messages. This can take a minute."}
         </span>
       </div>
-      {aiError && <AiErrorNotice error={aiError} onRetry={() => void learn()} />}
+      {aiError && <AiErrorNotice error={aiError} onConnected={onConnected} onRetry={() => void learn()} />}
       {error && <ErrorText text={error} />}
 
       {draft && <DraftReview draft={draft} hasActive={active !== null} samples={samples} run={run} />}
@@ -124,7 +131,7 @@ export function VoiceProfile({ samples, disabled }: { samples: Sample[]; disable
       {archived.length > 0 && (
         <>
           <h3>Earlier versions</h3>
-          <ul>
+          <ul className="versions">
             {archived.map((version) => (
               <li key={version.id}>
                 Approved {formatDate(version.approvedAt)} · points used: {version.used}{" "}
@@ -138,7 +145,7 @@ export function VoiceProfile({ samples, disabled }: { samples: Sample[]; disable
       )}
       {(draft || active) && (
         <p>
-          <button type="button" disabled={learning} onClick={reset}>
+          <button type="button" className="quiet" disabled={learning} onClick={reset}>
             Start over
           </button>
         </p>
@@ -172,21 +179,22 @@ function DraftReview({
 
   return (
     <>
-      <h3>Ready for your review</h3>
+      <h3>Did I get this right?</h3>
       <p>
-        Confirm what sounds right, fix what's close and reject the rest.
+        Keep what sounds like you, fix what's close and reject the rest.
         {hasActive && " Your current profile stays in use until you approve this one."}
       </p>
       <TraitList profile={draft} samples={samples} run={run} />
       <div className="actions">
         <button
           type="button"
+          className="primary"
           disabled={used === 0}
           onClick={() => void run(() => api("POST", `/api/profile/${draft.id}/approve`))}
         >
           Use this profile
         </button>
-        <button type="button" onClick={discard}>
+        <button type="button" className="quiet" onClick={discard}>
           Discard
         </button>
         <span role="status" className="note">
@@ -217,7 +225,7 @@ function TraitList({ profile, samples, run }: ListProps) {
         const enough = samples.filter((sample) => sample.channel === channel).length >= MIN_CHANNEL_SAMPLES;
         return (
           <div key={channel}>
-            <h4>Only for: {CHANNEL_LABELS[channel]}</h4>
+            <h4>Only in: {CHANNEL_LABELS[channel]}</h4>
             {traits.length > 0 && <ul className="traits">{traits.map(item)}</ul>}
             {traits.length === 0 && (
               <p className="note">{enough ? "Nothing different from your usual style." : "Not enough samples"}</p>
@@ -229,7 +237,7 @@ function TraitList({ profile, samples, run }: ListProps) {
   );
 }
 
-const STATUS_LABELS = { pending: "", confirmed: "Confirmed", edited: "Edited by you", rejected: "Rejected" };
+const STATUS_LABELS = { pending: "", confirmed: "Kept", edited: "Edited by you", rejected: "Rejected" };
 
 function TraitItem({ trait, profileId, run }: { trait: Trait; profileId: number; run: Run }) {
   const [text, setText] = useState<string | null>(null);
@@ -294,22 +302,22 @@ function TraitItem({ trait, profileId, run }: { trait: Trait; profileId: number;
         {trait.status === "pending" ? (
           <>
             <button type="button" onClick={() => decide("confirmed")}>
-              Confirm
+              Keep
             </button>
-            <button type="button" onClick={() => setText(trait.text)}>
+            <button type="button" className="quiet" onClick={() => setText(trait.text)}>
               Edit
             </button>
-            <button type="button" onClick={() => decide("rejected")}>
+            <button type="button" className="quiet" onClick={() => decide("rejected")}>
               Reject
             </button>
           </>
         ) : (
           <>
-            <strong>{STATUS_LABELS[trait.status]}</strong>
-            <button type="button" onClick={() => setText(trait.text)}>
+            <span className="note">{STATUS_LABELS[trait.status]}</span>
+            <button type="button" className="quiet" onClick={() => setText(trait.text)}>
               Edit
             </button>
-            <button type="button" onClick={() => decide("pending")}>
+            <button type="button" className="quiet" onClick={() => decide("pending")}>
               Undo
             </button>
           </>

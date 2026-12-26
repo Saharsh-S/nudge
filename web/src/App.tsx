@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
+import type { Tab } from "../../server/nextStepTypes.ts";
 import type { Setup } from "../../server/routes/samples.ts";
 import { AboutMe } from "./AboutMe.tsx";
+import { agent } from "./agent.ts";
 import { api } from "./api.ts";
+import { Person } from "./Person.tsx";
 import { PrivacyNotice } from "./PrivacyNotice.tsx";
 import { Samples } from "./Samples.tsx";
 import { VoiceProfile } from "./VoiceProfile.tsx";
 
-const TABS = { writing: "My writing", voice: "My voice" };
-type Tab = keyof typeof TABS;
+const TABS: Record<Tab, string> = { person: "Person", samples: "Samples", voice: "Voice", about: "You" };
 
 export function App() {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("writing");
+  const [tab, setTab] = useState<Tab>("samples");
+  const [copied, setCopied] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -22,40 +25,76 @@ export function App() {
       setError((cause as Error).message);
     }
   }, []);
-  useEffect(() => void load(), [load]);
+  // Also on switching tabs, because each one can change what the others need.
+  useEffect(() => void load(), [load, tab]);
+  useEffect(() => agent?.onOpenTab(setTab), []);
+  useEffect(
+    () =>
+      agent?.onCopiedText((text) => {
+        setCopied(text);
+        setTab("person");
+      }),
+    [],
+  );
 
-  const locked = !setup?.privacyAccepted;
+  // So the shortcut doesn't mistake something copied from here for a new person.
+  useEffect(() => {
+    const note = () => agent?.copiedHere(String(getSelection()));
+    document.addEventListener("copy", note);
+    document.addEventListener("cut", note);
+    return () => {
+      document.removeEventListener("copy", note);
+      document.removeEventListener("cut", note);
+    };
+  }, []);
+
+  const ready = setup?.privacyAccepted === true;
   return (
-    <main>
-      <h1>CoffeeChat AI</h1>
-      {error && (
-        <div role="alert" className="error">
-          <p>{error}</p>
-          <button type="button" onClick={() => void load()}>
-            Retry
-          </button>
-        </div>
-      )}
-      {setup && (
-        <>
-          {locked && <PrivacyNotice onAccept={() => setSetup({ ...setup, privacyAccepted: true })} />}
-          <nav className="actions">
+    <>
+      <header className="bar">
+        {ready && (
+          <nav>
             {(Object.keys(TABS) as Tab[]).map((key) => (
               <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>
                 {TABS[key]}
               </button>
             ))}
           </nav>
-          {/* Both stay loaded, so switching never loses unsaved typing. */}
-          <div hidden={tab !== "writing"}>
-            <Samples samples={setup.samples} disabled={locked} onChange={load} />
-            <AboutMe initial={setup.aboutMe} disabled={locked} />
+        )}
+        {agent && (
+          <button type="button" className="close" aria-label="Hide" onClick={() => agent!.hidePanel()}>
+            ×
+          </button>
+        )}
+      </header>
+      <main>
+        {error && (
+          <div role="alert" className="card">
+            <p>{error}</p>
+            <button type="button" onClick={() => void load()}>
+              Retry
+            </button>
           </div>
-          <div hidden={tab !== "voice"}>
-            <VoiceProfile samples={setup.samples} disabled={locked} />
-          </div>
-        </>
-      )}
-    </main>
+        )}
+        {setup && !ready && <PrivacyNotice onAccept={() => setSetup({ ...setup, privacyAccepted: true })} />}
+        {setup && ready && (
+          <>
+            {/* All stay loaded, so switching never loses unsaved typing. */}
+            <div hidden={tab !== "person"}>
+              <Person copied={copied} setup={setup} onConnected={load} onOpenTab={setTab} />
+            </div>
+            <div hidden={tab !== "samples"}>
+              <Samples samples={setup.samples} onChange={load} />
+            </div>
+            <div hidden={tab !== "voice"}>
+              <VoiceProfile samples={setup.samples} connected={setup.connected} onConnected={load} />
+            </div>
+            <div hidden={tab !== "about"}>
+              <AboutMe initial={setup.aboutMe} />
+            </div>
+          </>
+        )}
+      </main>
+    </>
   );
 }

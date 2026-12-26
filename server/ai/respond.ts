@@ -14,6 +14,8 @@ export function streamEvents(start: (signal: AbortSignal) => AsyncGenerator<AiEv
     },
     cancel() {
       controller.abort();
+      // Finishes the work even if it was paused between events, so its cleanup always runs.
+      void events.return(undefined).catch(() => {});
     },
   });
   return new Response(body, {

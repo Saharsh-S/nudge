@@ -1,0 +1,31 @@
+// Shared by the server and the screen, so nothing here may use Node or the database.
+import type { Channel } from "./channels.ts";
+
+export type DraftText = { subject: string; body: string };
+export type Draft = DraftText & {
+  id: number;
+  channel: Channel;
+  /** The reason it was written from, if that's still saved. */
+  angleId: number | null;
+  edited: boolean;
+};
+
+export const DEFAULT_NOTE_LIMIT = 200;
+export const MIN_NOTE_LIMIT = 100;
+export const MAX_NOTE_LIMIT = 1000;
+export const MAX_SUBJECT_LENGTH = 300;
+export const MAX_BODY_LENGTH = 20_000;
+
+const LABEL = "subject:";
+
+/** Splits Claude's reply into subject and body. Also works while it's still arriving. */
+export function splitDraft(channel: Channel, reply: string): DraftText {
+  const text = reply.trimStart();
+  const start = text.slice(0, LABEL.length).toLowerCase();
+  if (start !== LABEL) {
+    // "Subj" may be the start of the label, so it isn't shown as part of the message yet.
+    return { subject: "", body: LABEL.startsWith(start) ? "" : text.trimEnd() };
+  }
+  const [line = "", ...rest] = text.slice(LABEL.length).split("\n");
+  return { subject: channel === "email" ? line.trim().slice(0, MAX_SUBJECT_LENGTH) : "", body: rest.join("\n").trim() };
+}

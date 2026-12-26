@@ -1,0 +1,30 @@
+# 09: Stop and correct
+
+**Goal:** Take control of a draft at any point without losing your changes.
+
+**Needs:** 08
+
+## Build
+- Stop during writing, keeping the text so far
+- An instruction box, usable during or after writing. An instruction sent during writing stops the draft and continues from it
+- Quick buttons: Shorter, More casual, More formal, Less generic, Different angle
+- Select a sentence and rewrite only that part
+- Text you typed is protected from full rewrites unless you choose to replace it
+- Version history with undo, including the instruction behind each version
+- Everything reachable from the keyboard inside the floating window
+- Active time tracking that pauses after 60 seconds without activity
+
+## Not yet
+- Saving instructions as permanent preferences
+
+## Done when
+- [ ] Stop, redirect and continue works in one flow
+- [ ] Rewriting a selection leaves all other text exactly the same, proven by a test
+- [ ] A full rewrite keeps user-typed text
+- [ ] Any earlier version can be restored
+- [ ] Active time excludes idle time
+
+## Try it
+1. Start a draft and stop it after the first sentence.
+2. Type "mention the robotics project instead."
+3. Edit one line yourself, then press Shorter and check that your line remains.

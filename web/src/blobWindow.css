@@ -1,0 +1,83 @@
+:root {
+  color-scheme: light dark;
+  font: 13.5px/1.4 ui-rounded, "SF Pro Rounded", "Segoe UI Variable Text", system-ui, sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+
+/* The blob's center sits 54px from the bottom and from one side. Must match REACH in desktop/main.ts. */
+.stage button {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  filter: drop-shadow(0 6px 8px rgb(120 40 40 / 0.28));
+  transition: scale 0.25s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+.stage button:hover {
+  scale: 1.07;
+}
+
+.stage button:active {
+  scale: 0.94;
+}
+
+.bubble {
+  position: absolute;
+  right: 104px;
+  bottom: 54px;
+  max-width: 200px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 18px 18px 5px 18px;
+  background: light-dark(#fffdfa, #2b2421);
+  color: light-dark(#35261f, #f5ebe3);
+  box-shadow: 0 4px 14px rgb(60 25 15 / 0.2);
+  translate: 0 50%;
+  opacity: 0;
+  scale: 0.9;
+  transform-origin: right center;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    scale 0.25s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+.bubble[data-shown="true"] {
+  opacity: 1;
+  scale: 1;
+  pointer-events: auto;
+}
+
+.stage[data-side="left"] button {
+  right: auto;
+  left: 18px;
+}
+
+.stage[data-side="left"] .bubble {
+  right: auto;
+  left: 104px;
+  border-radius: 18px 18px 18px 5px;
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage button,
+  .bubble {
+    transition: none;
+  }
+}
