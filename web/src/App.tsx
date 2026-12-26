@@ -27,6 +27,7 @@ export function App() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("samples");
   const [copied, setCopied] = useState("");
+  const [dataVersion, setDataVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -41,6 +42,13 @@ export function App() {
       setError((cause as Error).message);
     }
   }, []);
+
+  const reloadAll = useCallback(async () => {
+    await load();
+    setCopied("");
+    setDataVersion((v) => v + 1);
+  }, [load]);
+
   // Also on switching tabs, because each one can change what the others need.
   useEffect(() => void load(), [load, tab]);
   useEffect(() => agent?.onOpenTab(setTab), []);
@@ -94,7 +102,7 @@ export function App() {
         )}
         {setup && !ready && <PrivacyNotice onAccept={() => setSetup({ ...setup, privacyAccepted: true })} />}
         {setup && ready && (
-          <>
+          <div key={dataVersion}>
             {/* All stay loaded, so switching never loses unsaved typing. */}
             <div hidden={tab !== "person"}>
               <Person copied={copied} setup={setup} onConnected={load} onOpenTab={setTab} />
@@ -106,7 +114,7 @@ export function App() {
               <VoiceProfile samples={setup.samples} connected={setup.connected} onConnected={load} />
             </div>
             <div hidden={tab !== "about"}>
-              <AboutMe initial={setup.aboutMe} />
+              <AboutMe initial={setup.aboutMe} active={tab === "about"} onDataChanged={reloadAll} />
             </div>
             <div hidden={tab !== "trial"}>
               <Trial active={tab === "trial"} />
@@ -114,7 +122,7 @@ export function App() {
             <div hidden={tab !== "agent"}>
               <AgentSettings status={agentStatus} onChange={load} />
             </div>
-          </>
+          </div>
         )}
       </main>
     </>

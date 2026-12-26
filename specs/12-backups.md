@@ -14,9 +14,9 @@
 - Cloud sync
 
 ## Done when
-- [ ] A backup has been restored successfully in a test
-- [ ] Delete removes the database, backups and saved API key
-- [ ] Works on both Mac and Windows
+- [x] A backup has been restored successfully in a test
+- [x] Delete removes the database, backups and saved API key
+- [ ] Works on both Mac and Windows *(uses Node `fs`/`path` and closes SQLite before file copy/swap/delete; not yet run on real Mac/Windows desktop)*
 
 ## Try it
 1. Restore yesterday's backup into a test copy.

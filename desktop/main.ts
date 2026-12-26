@@ -20,7 +20,7 @@ import type { Provider } from "../server/ai/models.ts";
 import type { NextStep, Tab } from "../server/nextStepTypes.ts";
 import { STEP_TABS } from "../server/nextStepTypes.ts";
 import type { BlobState } from "./bridge.ts";
-import { connect, loadAllKeys } from "./key.ts";
+import { connect, deleteAllKeys, loadAllKeys } from "./key.ts";
 import { importOldData } from "./oldData.ts";
 import { loadSettings, type Settings, saveSettings } from "./settings.ts";
 
@@ -74,7 +74,10 @@ async function start() {
   await prepareData();
   // Loaded only now, because it reads the data folder's location straight away.
   const { startServer } = await import("../server/start.ts");
-  server = await startServer({ onChange: announceChange });
+  server = await startServer({
+    onChange: announceChange,
+    onDeleteKeys: () => deleteAllKeys(server?.ai),
+  });
   await loadAllKeys(server.ai);
 
   settings = loadSettings();

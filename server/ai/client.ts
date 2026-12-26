@@ -32,6 +32,8 @@ export type AiClients = {
   selection: AgentSelection;
   /** Updates the in-memory SDK client for a provider after connecting a new key. */
   setKey: (provider: Provider, key: string) => void;
+  /** Clears all in-memory API keys and resets the selected agent to default. */
+  clearKeys: () => void;
   /** Checks whether a provider has credentials ready (without hitting the network). */
   hasKey: (provider: Provider) => boolean;
   /** Current provider, model, and per-provider connection flags. */
@@ -135,6 +137,13 @@ export function createAiClients(options: {
       } else {
         gemini = clean ? new GoogleGenAI({ apiKey: clean }) : null;
       }
+    },
+    clearKeys() {
+      claude.apiKey = null;
+      claude.authToken = null;
+      openai = null;
+      gemini = null;
+      hub.selection = { ...DEFAULT_AGENT };
     },
     hasKey(provider) {
       if (provider === "claude") return hasCredentials(claude);

@@ -763,5 +763,104 @@ button.link {
   margin-top: 14px;
 }
 
+.data-controls {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.data-controls h3 {
+  margin-top: 0;
+}
+
+.data-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.backup-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backup-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.backup-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.backup-name {
+  font-size: 12.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.confirm-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.confirm-box p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.log-details summary {
+  font-weight: 600;
+  color: inherit;
+  font-size: 14px;
+}
+
+.log-details .note {
+  margin: 8px 0;
+}
+
+.log-box {
+  max-height: 16rem;
+  margin: 10px 0 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+.danger-card {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+}
+
+button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--danger);
+  color: #fff;
+}
+
 
 
