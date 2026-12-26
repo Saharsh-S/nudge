@@ -216,6 +216,19 @@ function listen() {
     lastCopied = plain(text);
     panel.hide();
   });
+  ipcMain.handle("copy-text", async (_event, text: string) => {
+    await clipboard.writeText(mac ? text : text.replace(/\r?\n/g, "\r\n"));
+    lastCopied = plain(text);
+  });
+  ipcMain.handle("open-external", async (_event, url: string) => {
+    if (!url.startsWith("https://")) return false;
+    try {
+      await shell.openExternal(url);
+      return true;
+    } catch {
+      return false;
+    }
+  });
   ipcMain.on("copied-here", (_event, text: string) => {
     if (plain(text)) lastCopied = plain(text);
   });

@@ -26,7 +26,7 @@ To start one, say: **"Build spec 01."** Try the result, then say what to change 
 | # | Spec | What you can do afterwards | Status |
 |---|---|---|---|
 | 12 | [Backups](12-backups.md) | Restore, export or delete your data | Done |
-| 13 | [Send handoff](13-send-handoff.md) | Open a finished email in Gmail | To do |
+| 13 | [Send handoff](13-send-handoff.md) | Open a finished email in Gmail | Done |
 | 14 | [Tracker](14-tracker.md) | See who you contacted and what happened | To do |
 | 15 | [Follow-ups](15-follow-ups.md) | Get follow-ups drafted when due | To do |
 | 16 | [Daily queue](16-daily-queue.md) | Finish the day's outreach from one screen | To do |

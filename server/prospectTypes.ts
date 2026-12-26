@@ -13,7 +13,14 @@ export type Angle = {
   chosen: boolean;
 };
 export type Person = { name: string; role: string; company: string };
-export type Prospect = Person & { id: number; sourceText: string; sourceUrl: string; angles: Angle[]; drafts: Draft[] };
+export type Prospect = Person & {
+  id: number;
+  email: string;
+  sourceText: string;
+  sourceUrl: string;
+  angles: Angle[];
+  drafts: Draft[];
+};
 export type ProspectSummary = Person & { id: number; chosen: boolean };
 
 export const MAX_SOURCE_LENGTH = 50_000;

@@ -2,6 +2,12 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Channel } from "./channels.ts";
 import { transaction } from "./db.ts";
 import { DEFAULT_NOTE_LIMIT, type Draft, type DraftText, type Version } from "./draftTypes.ts";
+import {
+  DEFAULT_LINKEDIN_MONTHLY_LIMIT,
+  type HandoffVia,
+  type LinkedinNoteUsage,
+  monthKey,
+} from "./handoff.ts";
 import { type Kept, ownSpans, ownSubject, partsAt } from "./ownWords.ts";
 import type { SampleRow } from "./profile.ts";
 import { readDraftSent } from "./trial.ts";
@@ -13,7 +19,9 @@ type VersionRow = Omit<Version, "kept" | "stopped"> & { kept: string; stopped: n
 export function readDrafts(db: DatabaseSync, prospectId: number): Draft[] {
   const rows = db
     .prepare(
-      `SELECT id, channel, angle_id AS angleId, version_id AS versionId, subject, body FROM drafts
+      `SELECT id, channel, angle_id AS angleId, version_id AS versionId, subject, body,
+              handed_off_at AS handedOffAt, handed_off_via AS handedOffVia
+       FROM drafts
        WHERE prospect_id = ? AND kind = 'first' ORDER BY updated_at DESC, id DESC`,
     )
     .all(prospectId) as Omit<Draft, "versions" | "sent">[];
@@ -152,6 +160,59 @@ export function saveNoteLimit(db: DatabaseSync, limit: number): void {
   db.prepare("INSERT INTO app_info VALUES ('note_limit', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(
     String(limit),
   );
+}
+
+/** Records that a draft was opened in Gmail or copied for LinkedIn. Never marks the draft as sent. */
+export function recordHandoff(db: DatabaseSync, id: number, via: HandoffVia): boolean {
+  const { changes } = db
+    .prepare("UPDATE drafts SET handed_off_at = ?, handed_off_via = ? WHERE id = ?")
+    .run(new Date().toISOString(), via, id);
+  return changes > 0;
+}
+
+/** Clears the "Did you send it?" prompt without deleting or marking the draft sent. */
+export function dismissHandoff(db: DatabaseSync, id: number): boolean {
+  const { changes } = db
+    .prepare("UPDATE drafts SET handed_off_at = NULL, handed_off_via = '' WHERE id = ?")
+    .run(id);
+  return changes > 0;
+}
+
+/** Deletes a draft when the user chooses Discard in the handoff prompt. Never marks it sent. */
+export function discardDraft(db: DatabaseSync, id: number): boolean {
+  const { changes } = db.prepare("DELETE FROM drafts WHERE id = ?").run(id);
+  if (changes > 0) db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  return changes > 0;
+}
+
+export function readLinkedinMonthlyLimit(db: DatabaseSync): number {
+  const row = db.prepare("SELECT value FROM app_info WHERE key = 'linkedin_note_monthly_limit'").get();
+  if (!row) return DEFAULT_LINKEDIN_MONTHLY_LIMIT;
+  const parsed = Number(row.value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : DEFAULT_LINKEDIN_MONTHLY_LIMIT;
+}
+
+export function saveLinkedinMonthlyLimit(db: DatabaseSync, limit: number): void {
+  db.prepare(
+    "INSERT INTO app_info VALUES ('linkedin_note_monthly_limit', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+  ).run(String(limit));
+}
+
+/** Counts confirmed-sent personalized LinkedIn connection notes in the current calendar month (auto-resets monthly). */
+export function readLinkedinNoteUsage(db: DatabaseSync, now: Date = new Date()): LinkedinNoteUsage {
+  const month = monthKey(now);
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS count
+       FROM events
+       WHERE kind = 'sent' AND channel = 'linkedin_note' AND substr(created_at, 1, 7) = ?`,
+    )
+    .get(month) as { count: number };
+  return {
+    month,
+    used: Number(row?.count ?? 0),
+    limit: readLinkedinMonthlyLimit(db),
+  };
 }
 
 /** The newest person, if the user picked a reason but nothing is written yet. */

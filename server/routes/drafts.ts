@@ -12,12 +12,17 @@ import { CHANNELS } from "../channels.ts";
 import {
   addActiveSeconds,
   baseOf,
+  discardDraft,
+  dismissHandoff,
   editDraft,
   pickSamples,
   readDraft,
+  readLinkedinNoteUsage,
   readNoteLimit,
   recentBodies,
+  recordHandoff,
   restoreVersion,
+  saveLinkedinMonthlyLimit,
   saveNoteLimit,
   saveWritten,
   type Written,
@@ -34,6 +39,7 @@ import {
   QUICK,
   splitDraft,
 } from "../draftTypes.ts";
+import { MAX_LINKEDIN_MONTHLY_LIMIT, MIN_LINKEDIN_MONTHLY_LIMIT } from "../handoff.ts";
 import type { Activity } from "../nextStep.ts";
 import { hideOwnWords, ownSpans, ownSubject, partsAt, restoreOwnWords, type Span } from "../ownWords.ts";
 import { readSamples, readState } from "../profile.ts";
@@ -54,6 +60,10 @@ const Edit = z.object({ subject: z.string().max(MAX_SUBJECT_LENGTH), body: z.str
 const Restore = z.object({ versionId: z.number().int().positive() });
 const Time = z.object({ seconds: z.number().int().min(1).max(3600) });
 const NoteLimit = z.object({ limit: z.number().int().min(MIN_NOTE_LIMIT).max(MAX_NOTE_LIMIT) });
+const HandoffBody = z.object({ via: z.enum(["gmail", "linkedin"]) });
+const LinkedinMonthlyLimit = z.object({
+  limit: z.number().int().min(MIN_LINKEDIN_MONTHLY_LIMIT).max(MAX_LINKEDIN_MONTHLY_LIMIT),
+});
 const Id = z.coerce.number().int().positive().catch(0);
 const GONE = "That person is no longer saved.";
 const NO_DRAFT = "That draft is no longer saved.";
@@ -291,6 +301,38 @@ export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activi
       userReasons: userReasons.join("\n"),
     });
     return c.json({ type: "done", ...verified });
+  });
+
+  routes.post("/drafts/:id/handoff", async (c) => {
+    const body = HandoffBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Choose Gmail or LinkedIn." }, 400);
+    const id = Id.parse(c.req.param("id"));
+    if (!recordHandoff(db, id, body.data.via)) return c.json({ error: NO_DRAFT }, 404);
+    return c.json(readDraft(db, id));
+  });
+
+  routes.post("/drafts/:id/handoff/dismiss", (c) => {
+    const id = Id.parse(c.req.param("id"));
+    if (!dismissHandoff(db, id)) return c.json({ error: NO_DRAFT }, 404);
+    return c.json(readDraft(db, id));
+  });
+
+  routes.delete("/drafts/:id", (c) => {
+    return discardDraft(db, Id.parse(c.req.param("id"))) ? c.body(null, 204) : c.json({ error: NO_DRAFT }, 404);
+  });
+
+  routes.get("/linkedin-notes", (c) => c.json(readLinkedinNoteUsage(db)));
+
+  routes.put("/linkedin-notes/limit", async (c) => {
+    const body = LinkedinMonthlyLimit.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) {
+      return c.json(
+        { error: `Choose between ${MIN_LINKEDIN_MONTHLY_LIMIT} and ${MAX_LINKEDIN_MONTHLY_LIMIT} notes per month.` },
+        400,
+      );
+    }
+    saveLinkedinMonthlyLimit(db, body.data.limit);
+    return c.json(readLinkedinNoteUsage(db));
   });
 
   routes.put("/note-limit", async (c) => {

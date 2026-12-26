@@ -16,6 +16,12 @@ import {
   MIN_NOTE_LIMIT,
   type Selection,
 } from "../../server/draftTypes.ts";
+import {
+  buildGmailComposeUrl,
+  type LinkedinNoteUsage,
+  MAX_LINKEDIN_MONTHLY_LIMIT,
+  MIN_LINKEDIN_MONTHLY_LIMIT,
+} from "../../server/handoff.ts";
 import type { Tab } from "../../server/nextStepTypes.ts";
 import type { Prospect } from "../../server/prospectTypes.ts";
 import type { Setup } from "../../server/routes/samples.ts";
@@ -46,13 +52,23 @@ type Props = {
   onOpenTab: (tab: Tab) => void;
   /** There is something here that a new person shouldn't interrupt. */
   onBusy: (busy: boolean) => void;
+  onEmailSaved: (email: string) => void;
   onDifferentReason: () => void;
 };
 /** What to ask for. No `instruction` means write it afresh. */
 type Request = Partial<Change> & { selection?: Selection };
 
 /** Writes, edits and copies the messages for one person. */
-export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onBusy, onDifferentReason }: Props) {
+export function Drafting({
+  prospect,
+  angleId,
+  setup,
+  onConnected,
+  onOpenTab,
+  onBusy,
+  onEmailSaved,
+  onDifferentReason,
+}: Props) {
   const [drafts, setDrafts] = useState(prospect.drafts);
   const [channel, setChannel] = useState<Channel>(prospect.drafts[0]?.channel ?? "email");
   const [live, setLive] = useState<DraftText | null>(null);
@@ -60,6 +76,11 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [aiError, setAiError] = useState<AiError | null>(null);
+  const [recipientEmail, setRecipientEmail] = useState(prospect.email);
+  const [emailError, setEmailError] = useState("");
+  const [fallbackGmailUrl, setFallbackGmailUrl] = useState("");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [linkedinNotes, setLinkedinNotes] = useState<LinkedinNoteUsage | null>(null);
   const section = useRef<HTMLElement>(null);
   const subjectInput = useRef<HTMLInputElement>(null);
   const bodyInput = useRef<HTMLTextAreaElement>(null);
@@ -85,6 +106,40 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
   const [askUsual, setAskUsual] = useState(false);
   const [markingSent, setMarkingSent] = useState(false);
 
+  useEffect(() => {
+    setRecipientEmail(prospect.email);
+  }, [prospect.email]);
+
+  const loadLinkedinNotes = useCallback(async () => {
+    try {
+      setLinkedinNotes(await api<LinkedinNoteUsage>("GET", "/api/linkedin-notes"));
+    } catch {
+      // Non-blocking.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLinkedinNotes();
+  }, [loadLinkedinNotes]);
+
+  async function saveRecipientEmail(value = recipientEmail): Promise<boolean> {
+    const clean = value.trim();
+    if (clean === prospect.email) {
+      setEmailError("");
+      return true;
+    }
+    try {
+      await api("PUT", `/api/prospects/${prospect.id}/email`, { email: clean });
+      setEmailError("");
+      setRecipientEmail(clean);
+      onEmailSaved(clean);
+      return true;
+    } catch (cause) {
+      setEmailError((cause as Error).message);
+      return false;
+    }
+  }
+
   async function markSent() {
     if (!draft || !draft.body.trim()) return;
     setMarkingSent(true);
@@ -98,13 +153,126 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
         { subject: draft.subject, body: draft.body, extraSeconds },
       );
       const { usualMinutes, ...sent } = result;
-      setDrafts((all) => all.map((one) => (one.id === draft.id ? { ...one, sent } : one)));
+      setDrafts((all) =>
+        all.map((one) =>
+          one.id === draft.id ? { ...one, sent, handedOffAt: null, handedOffVia: "" } : one,
+        ),
+      );
       setAskUsual(usualMinutes === null);
+      setConfirmDiscard(false);
+      setFallbackGmailUrl("");
       setMessage("");
+      if (draft.channel === "linkedin_note") void loadLinkedinNotes();
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
       setMarkingSent(false);
+    }
+  }
+
+  async function openInGmail() {
+    if (!draft || !draft.body.trim()) return;
+    setError("");
+    setFallbackGmailUrl("");
+    setConfirmDiscard(false);
+
+    const emailOk = await saveRecipientEmail(recipientEmail);
+    if (!emailOk) return;
+
+    await autosave.flush();
+    const { url, tooLong } = buildGmailComposeUrl({
+      to: recipientEmail.trim(),
+      subject: draft.subject,
+      body: draft.body,
+    });
+
+    let copiedOk = false;
+    try {
+      await (agent ? agent.copyText(draft.body) : navigator.clipboard.writeText(draft.body));
+      copiedOk = true;
+    } catch {
+      copiedOk = false;
+    }
+
+    let opened = false;
+    try {
+      opened = agent ? await agent.openExternal(url) : window.open(url, "_blank", "noopener,noreferrer") !== null;
+    } catch {
+      opened = false;
+    }
+
+    if (!opened) {
+      setFallbackGmailUrl(url);
+      setError(
+        copiedOk
+          ? "Couldn't open Gmail automatically. Your draft is safe and copied to your clipboard — use the link below or paste it into Gmail."
+          : "Couldn't open Gmail automatically. Your draft is safe — use the link below or copy it yourself.",
+      );
+      return;
+    }
+
+    try {
+      const updated = await api<Draft>("POST", `/api/drafts/${draft.id}/handoff`, { via: "gmail" });
+      setDrafts((all) => all.map((one) => (one.id === updated.id ? updated : one)));
+    } catch {
+      // Even if recording the handoff state failed, the draft itself stays intact.
+    }
+
+    if (tooLong) {
+      setMessage(
+        copiedOk
+          ? "This message was too long for a Gmail link. Gmail opened with your message copied — paste it into the body."
+          : "This message was too long for a Gmail link. Gmail opened — copy and paste the message into the body.",
+      );
+    } else {
+      setMessage(copiedOk ? "Opened in Gmail and copied to your clipboard." : "Opened in Gmail.");
+    }
+  }
+
+  async function copyForLinkedIn() {
+    if (!draft || !draft.body.trim()) return;
+    setError("");
+    setConfirmDiscard(false);
+    try {
+      await autosave.flush();
+      await (agent ? agent.copy(draft.body) : navigator.clipboard.writeText(draft.body));
+    } catch {
+      setError("Couldn't copy it. Select the text and copy it yourself.");
+      return;
+    }
+    try {
+      const updated = await api<Draft>("POST", `/api/drafts/${draft.id}/handoff`, { via: "linkedin" });
+      setDrafts((all) => all.map((one) => (one.id === updated.id ? updated : one)));
+    } catch {
+      // Keep the draft intact even if handoff state save fails.
+    }
+    setMessage("Copied for LinkedIn. Paste it there yourself, then confirm below when you're back.");
+  }
+
+  async function dismissPendingHandoff() {
+    if (!draft) return;
+    setError("");
+    setConfirmDiscard(false);
+    try {
+      const updated = await api<Draft>("POST", `/api/drafts/${draft.id}/handoff/dismiss`);
+      setDrafts((all) => all.map((one) => (one.id === updated.id ? updated : one)));
+      setMessage("Kept as a draft — nothing was marked sent.");
+    } catch (cause) {
+      setError((cause as Error).message);
+    }
+  }
+
+  async function discardCurrentDraft() {
+    if (!draft) return;
+    setError("");
+    try {
+      await api("DELETE", `/api/drafts/${draft.id}`);
+      setDrafts((all) => all.filter((one) => one.id !== draft.id));
+      setConfirmDiscard(false);
+      setFallbackGmailUrl("");
+      setMessage("Draft discarded.");
+    } catch (cause) {
+      setError((cause as Error).message);
     }
   }
 
@@ -356,12 +524,26 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
           </button>
         ))}
       </div>
-      {channel === "linkedin_note" && !live && <NoteLimit limit={setup.noteLimit} onSaved={onConnected} />}
+      {channel === "linkedin_note" && !live && (
+        <div className="note-limits">
+          <NoteLimit limit={setup.noteLimit} onSaved={onConnected} />
+          {linkedinNotes && (
+            <MonthlyLinkedinLimit usage={linkedinNotes} onUpdated={(next) => setLinkedinNotes(next)} />
+          )}
+        </div>
+      )}
 
       {aiError && <AiErrorNotice error={aiError} onConnected={onConnected} onRetry={() => void write(last.current)} />}
       {error && (
         <p role="alert" className="error-text">
           {error}
+        </p>
+      )}
+      {fallbackGmailUrl && (
+        <p className="note">
+          <a href={fallbackGmailUrl} target="_blank" rel="noopener noreferrer">
+            Open Gmail compose in a new tab
+          </a>
         </p>
       )}
 
@@ -374,15 +556,35 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
         <div className={draft && !writing ? "draft-layout" : undefined}>
           <div className="draft">
             {channel === "email" && (
-              <input
-                ref={subjectInput}
-                aria-label="Subject"
-                placeholder="Subject"
-                value={shown.subject}
-                readOnly={live !== null}
-                maxLength={MAX_SUBJECT_LENGTH}
-                onChange={(event) => edit({ subject: event.target.value })}
-              />
+              <>
+                <input
+                  type="email"
+                  aria-label="Recipient email (optional)"
+                  placeholder="Recipient email (optional)"
+                  value={recipientEmail}
+                  readOnly={live !== null}
+                  maxLength={320}
+                  onChange={(event) => {
+                    setRecipientEmail(event.target.value);
+                    setEmailError("");
+                  }}
+                  onBlur={() => void saveRecipientEmail(recipientEmail)}
+                />
+                {emailError && (
+                  <p role="alert" className="error-text">
+                    {emailError}
+                  </p>
+                )}
+                <input
+                  ref={subjectInput}
+                  aria-label="Subject"
+                  placeholder="Subject"
+                  value={shown.subject}
+                  readOnly={live !== null}
+                  maxLength={MAX_SUBJECT_LENGTH}
+                  onChange={(event) => edit({ subject: event.target.value })}
+                />
+              </>
             )}
             <textarea
               ref={bodyInput}
@@ -469,25 +671,36 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
             </div>
           )}
           <div className="actions">
-            <button type="button" className="primary" disabled={!body.trim()} onClick={() => void copy(body, "Message")}>
-              Copy message
-            </button>
-            {channel === "email" && (
-              <button
-                type="button"
-                disabled={!draft.subject.trim()}
-                onClick={() => void copy(draft.subject.trim(), "Subject")}
-              >
-                Copy subject
+            {channel === "email" ? (
+              <>
+                <button type="button" className="primary" disabled={!body.trim()} onClick={() => void openInGmail()}>
+                  Open in Gmail
+                </button>
+                <button type="button" disabled={!body.trim()} onClick={() => void copy(body, "Message")}>
+                  Copy message
+                </button>
+                <button
+                  type="button"
+                  disabled={!draft.subject.trim()}
+                  onClick={() => void copy(draft.subject.trim(), "Subject")}
+                >
+                  Copy subject
+                </button>
+              </>
+            ) : (
+              <button type="button" className="primary" disabled={!body.trim()} onClick={() => void copyForLinkedIn()}>
+                Copy for LinkedIn
               </button>
             )}
-            <button
-              type="button"
-              disabled={!body.trim() || markingSent}
-              onClick={() => void markSent()}
-            >
-              {markingSent ? "Saving…" : draft.sent ? "Update sent copy" : "Mark as sent"}
-            </button>
+            {!draft.handedOffAt && (
+              <button
+                type="button"
+                disabled={!body.trim() || markingSent}
+                onClick={() => void markSent()}
+              >
+                {markingSent ? "Saving…" : draft.sent ? "Update sent copy" : "Mark as sent"}
+              </button>
+            )}
             {angleId !== undefined && !outdated && (
               <button type="button" className="quiet" disabled={offline} onClick={() => void write()}>
                 Write again
@@ -497,6 +710,50 @@ export function Drafting({ prospect, angleId, setup, onConnected, onOpenTab, onB
           <p className="note keys">
             <kbd>{COPY_KEYS}</kbd> copies it{agent && " and hides me, so you can paste"}
           </p>
+          {draft.handedOffAt && (
+            <div className="card handoff-prompt" role="region" aria-label="Confirm whether you sent this message">
+              <strong>Did you send it?</strong>
+              <p className="note">
+                {channel === "linkedin_note"
+                  ? "Confirm only if you actually sent it. It only counts toward this month's LinkedIn notes after you say Yes."
+                  : "Confirm only if you actually sent it. Nothing is marked sent until you say Yes."}
+              </p>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={!body.trim() || markingSent}
+                  onClick={() => void markSent()}
+                >
+                  {markingSent ? "Saving…" : "Yes"}
+                </button>
+                <button type="button" disabled={markingSent} onClick={() => void dismissPendingHandoff()}>
+                  Not yet
+                </button>
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={markingSent}
+                  onClick={() => setConfirmDiscard((current) => !current)}
+                >
+                  Discard
+                </button>
+              </div>
+              {confirmDiscard && (
+                <div className="confirm-box">
+                  <p>Discard this draft? Nothing will be marked as sent.</p>
+                  <div className="actions">
+                    <button type="button" className="danger" onClick={() => void discardCurrentDraft()}>
+                      Yes, discard draft
+                    </button>
+                    <button type="button" onClick={() => setConfirmDiscard(false)}>
+                      Keep draft
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {draft.sent && (
             <SentFeedback
               key={draft.sent.eventId}
@@ -560,7 +817,7 @@ function NoteLimit({ limit, onSaved }: { limit: number; onSaved: () => Promise<v
   return (
     <>
       <p className="note">
-        Free LinkedIn accounts get about five of these a month. Up to{" "}
+        Up to{" "}
         <input
           className="limit"
           type="number"
@@ -573,6 +830,64 @@ function NoteLimit({ limit, onSaved }: { limit: number; onSaved: () => Promise<v
         />{" "}
         characters.
       </p>
+      {error && (
+        <p role="alert" className="error-text">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+function MonthlyLinkedinLimit({
+  usage,
+  onUpdated,
+}: {
+  usage: LinkedinNoteUsage;
+  onUpdated: (next: LinkedinNoteUsage) => void;
+}) {
+  const [value, setValue] = useState(String(usage.limit));
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setValue(String(usage.limit));
+  }, [usage.limit]);
+
+  async function save() {
+    const parsed = Number(value);
+    if (parsed === usage.limit) return setError("");
+    try {
+      const next = await api<LinkedinNoteUsage>("PUT", "/api/linkedin-notes/limit", { limit: parsed });
+      setError("");
+      onUpdated(next);
+    } catch (cause) {
+      setError((cause as Error).message);
+    }
+  }
+
+  const reached = usage.limit > 0 && usage.used >= usage.limit;
+
+  return (
+    <>
+      <p className="note">
+        Personalized LinkedIn notes this month: <strong>{usage.used}</strong> of{" "}
+        <input
+          className="limit"
+          type="number"
+          aria-label="Monthly personalized LinkedIn note limit"
+          min={MIN_LINKEDIN_MONTHLY_LIMIT}
+          max={MAX_LINKEDIN_MONTHLY_LIMIT}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onBlur={() => void save()}
+        />{" "}
+        (resets each month).
+      </p>
+      {reached && (
+        <p role="status" className="note limit-warn">
+          You&apos;ve reached your monthly limit of {usage.limit}. Consider Email or a LinkedIn message instead.
+        </p>
+      )}
       {error && (
         <p role="alert" className="error-text">
           {error}
