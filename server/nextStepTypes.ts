@@ -4,7 +4,7 @@ export type NextStep =
   | { step: "choose" | "write" | "drafting"; name: string }
   | { step: "welcome" | "connect" | "learn" | "learning" | "finding" | "review" | "about" | "ready" };
 
-export type Tab = "person" | "samples" | "about" | "voice" | "agent";
+export type Tab = "person" | "samples" | "about" | "voice" | "trial" | "agent";
 
 /** Where in the panel each step happens. */
 export const STEP_TABS: Record<NextStep["step"], Tab> = {

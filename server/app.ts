@@ -9,6 +9,8 @@ import { draftRoutes } from "./routes/drafts.ts";
 import { profileRoutes } from "./routes/profile.ts";
 import { prospectRoutes } from "./routes/prospects.ts";
 import { samplesRoutes } from "./routes/samples.ts";
+import { trialRoutes } from "./routes/trial.ts";
+import { recordAiUsage } from "./trial.ts";
 
 const LOCAL_NAMES = ["127.0.0.1", "localhost"];
 
@@ -21,6 +23,7 @@ export function createApp(
 ) {
   const ai = asAiClients(client);
   ai.selection = readAgentSelection(db);
+  ai.onUsage = (entry) => recordAiUsage(db, entry);
 
   const activity: Activity = { learning: false, finding: false, drafting: null, connected, onChange };
   const hosts = new Set(LOCAL_NAMES.map((name) => `${name}:${PORT}`));
@@ -52,6 +55,7 @@ export function createApp(
   app.get("/api/next-step", (c) => c.json(nextStep(db, activity)));
   app.route("/api", agentRoutes(db, ai));
   app.route("/api", samplesRoutes(db, connected));
+  app.route("/api", trialRoutes(db));
   app.route("/api/profile", profileRoutes(db, ai, activity));
   app.route("/api/prospects", prospectRoutes(db, ai, activity));
   app.route("/api", draftRoutes(db, ai, activity));

@@ -16,6 +16,14 @@ import {
 
 const ENV_FILE = path.resolve(import.meta.dirname, "../../.env");
 
+export type UsageEntry = {
+  provider: Provider;
+  model: string;
+  task: string;
+  inputTokens: number;
+  outputTokens: number;
+};
+
 export type AiClients = {
   claude: Anthropic;
   openai: OpenAI | null;
@@ -28,6 +36,8 @@ export type AiClients = {
   hasKey: (provider: Provider) => boolean;
   /** Current provider, model, and per-provider connection flags. */
   status: () => AgentStatus;
+  /** Optional listener invoked with token counts after every completed AI call (never message text). */
+  onUsage?: (entry: UsageEntry) => void;
 };
 
 /** Accepts either the full multi-provider hub or a raw Anthropic client (used by existing tests). */

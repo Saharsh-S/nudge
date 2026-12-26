@@ -49,6 +49,7 @@ export async function* streamText(client: AiClient, { task, system, prompt, sign
         usage: { input_tokens: inputTokens, output_tokens: outputTokens },
         stop_reason: finishReason,
       });
+      hub.onUsage?.({ provider: "openai", model, task, inputTokens, outputTokens });
       if (finishReason === "stop") yield { type: "done" };
       else yield finishReason === "content_filter" ? REFUSED : CUT_OFF;
     } catch (cause) {
@@ -94,6 +95,7 @@ export async function* streamText(client: AiClient, { task, system, prompt, sign
         usage: { input_tokens: inputTokens, output_tokens: outputTokens },
         stop_reason: finishReason,
       });
+      hub.onUsage?.({ provider: "gemini", model, task, inputTokens, outputTokens });
       if (finishReason === "STOP") yield { type: "done" };
       else if (finishReason && /SAFETY|RECITATION|PROHIBITED|BLOCK/i.test(finishReason)) yield REFUSED;
       else yield CUT_OFF;
@@ -128,6 +130,13 @@ export async function* streamText(client: AiClient, { task, system, prompt, sign
 
     const reply = await stream.finalMessage();
     logReply(task, { provider: "claude", model: reply.model, usage: reply.usage, stop_reason: reply.stop_reason });
+    hub.onUsage?.({
+      provider: "claude",
+      model: reply.model || model,
+      task,
+      inputTokens: reply.usage.input_tokens ?? 0,
+      outputTokens: reply.usage.output_tokens ?? 0,
+    });
     if (reply.stop_reason === "end_turn") yield { type: "done" };
     else yield reply.stop_reason === "refusal" ? REFUSED : CUT_OFF;
   } catch (cause) {

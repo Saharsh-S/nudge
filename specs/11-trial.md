@@ -15,9 +15,10 @@
 - Charts, reply tracking or new drafting features
 
 ## Done when
-- [ ] The trial page totals match the saved messages
-- [ ] Ratings and reasons are saved
+- [x] The trial page totals match the saved messages
+- [x] Ratings and reasons are saved
 - [ ] You have used it for 20 real messages
+- [ ] Tried on real Mac and Windows desktop windows
 
 ## Try it
 1. Send 20 messages over one or two weeks.

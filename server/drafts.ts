@@ -4,6 +4,7 @@ import { transaction } from "./db.ts";
 import { DEFAULT_NOTE_LIMIT, type Draft, type DraftText, type Version } from "./draftTypes.ts";
 import { type Kept, ownSpans, ownSubject, partsAt } from "./ownWords.ts";
 import type { SampleRow } from "./profile.ts";
+import { readDraftSent } from "./trial.ts";
 
 const MAX_EXAMPLES = 3;
 
@@ -15,7 +16,7 @@ export function readDrafts(db: DatabaseSync, prospectId: number): Draft[] {
       `SELECT id, channel, angle_id AS angleId, version_id AS versionId, subject, body FROM drafts
        WHERE prospect_id = ? AND kind = 'first' ORDER BY updated_at DESC, id DESC`,
     )
-    .all(prospectId) as Omit<Draft, "versions">[];
+    .all(prospectId) as Omit<Draft, "versions" | "sent">[];
   const versions = db.prepare(
     "SELECT id, author, instruction, subject, body, kept, stopped FROM draft_versions WHERE draft_id = ? ORDER BY id",
   );
@@ -26,6 +27,7 @@ export function readDrafts(db: DatabaseSync, prospectId: number): Draft[] {
       kept: JSON.parse(version.kept) as Kept,
       stopped: version.stopped === 1,
     })),
+    sent: readDraftSent(db, row.id),
   }));
 }
 

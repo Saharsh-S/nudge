@@ -2,6 +2,7 @@
 import type { AiError } from "./ai/events.ts";
 import type { Channel } from "./channels.ts";
 import type { Kept } from "./ownWords.ts";
+import type { SentRecord } from "./trialTypes.ts";
 
 export type DraftText = { subject: string; body: string };
 export type Version = DraftText & {
@@ -21,6 +22,8 @@ export type Draft = DraftText & {
   versionId: number;
   /** Oldest first. */
   versions: Version[];
+  /** Saved when the user marks this message as sent. */
+  sent: SentRecord | null;
 };
 /** Sent while writing: the whole text so far each time. */
 export type DraftEvent = ({ type: "draft" } & DraftText) | { type: "done" } | AiError;

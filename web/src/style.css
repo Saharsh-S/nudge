@@ -31,11 +31,12 @@ body {
 }
 
 .bar button {
-  padding: 5px 9px;
+  padding: 5px 7px;
   border: 0;
   border-radius: 99px;
   background: none;
   color: var(--soft);
+  font-size: 13px;
   -webkit-app-region: no-drag;
 }
 
@@ -690,5 +691,77 @@ button.link {
   border-radius: 14px;
   text-align: left;
 }
+
+.trial-feedback .trial-q {
+  margin: 6px 0 8px;
+}
+
+.trial-feedback .rating-btn[aria-pressed="true"],
+.trial-feedback .reason-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.reasons-block {
+  margin-top: 10px;
+}
+
+.trial-saved {
+  margin: 8px 0 0;
+}
+
+.usual-form {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.trial-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.trial-stats .card {
+  margin: 0;
+}
+
+.trial-stats dd {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+}
+
+.trial-stats strong {
+  font-size: 18px;
+}
+
+.trial-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trial-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.trial-target {
+  margin: 10px 0 0;
+}
+
+.trial-messages {
+  margin-top: 14px;
+}
+
 
 

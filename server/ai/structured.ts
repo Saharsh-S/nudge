@@ -64,6 +64,13 @@ export async function askForData<T extends z.ZodType>(
         usage: { input_tokens: reply.usage?.prompt_tokens, output_tokens: reply.usage?.completion_tokens },
         stop_reason: finishReason,
       });
+      hub.onUsage?.({
+        provider: "openai",
+        model: reply.model || model,
+        task,
+        inputTokens: reply.usage?.prompt_tokens ?? 0,
+        outputTokens: reply.usage?.completion_tokens ?? 0,
+      });
       if (choice?.message?.refusal || finishReason === "content_filter") return REFUSED;
       if (finishReason !== "stop") return CUT_OFF;
       const parsed = schema.safeParse(parseJson(choice?.message.content ?? ""));
@@ -102,6 +109,13 @@ export async function askForData<T extends z.ZodType>(
         },
         stop_reason: finishReason,
       });
+      hub.onUsage?.({
+        provider: "gemini",
+        model,
+        task,
+        inputTokens: reply.usageMetadata?.promptTokenCount ?? 0,
+        outputTokens: reply.usageMetadata?.candidatesTokenCount ?? 0,
+      });
       if (finishReason && /SAFETY|RECITATION|PROHIBITED|BLOCK/i.test(finishReason)) return REFUSED;
       if (finishReason !== "STOP") return CUT_OFF;
       const parsed = schema.safeParse(parseJson(reply.text ?? ""));
@@ -129,6 +143,13 @@ export async function askForData<T extends z.ZodType>(
       { signal },
     );
     logReply(task, { provider: "claude", model: reply.model, usage: reply.usage, stop_reason: reply.stop_reason });
+    hub.onUsage?.({
+      provider: "claude",
+      model: reply.model || model,
+      task,
+      inputTokens: reply.usage.input_tokens ?? 0,
+      outputTokens: reply.usage.output_tokens ?? 0,
+    });
     if (reply.stop_reason === "refusal") return REFUSED;
     if (reply.stop_reason === "schema_enforcement_failed") return INVALID;
     if (reply.stop_reason !== "end_turn") return CUT_OFF;
