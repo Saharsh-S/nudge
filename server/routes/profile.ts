@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
-import type Anthropic from "@anthropic-ai/sdk";
 import { Hono } from "hono";
 import { z } from "zod";
+import type { AiClient } from "../ai/client.ts";
 import { learnVoice } from "../ai/learnVoice.ts";
 import type { Activity } from "../nextStep.ts";
 import {
@@ -23,7 +23,7 @@ const Decision = z.union([
 const Id = z.coerce.number().int().positive().catch(0);
 const MISSING = "That profile has changed. Reload the page.";
 
-export function profileRoutes(db: DatabaseSync, claude: Anthropic, activity: Activity) {
+export function profileRoutes(db: DatabaseSync, claude: AiClient, activity: Activity) {
   const routes = new Hono();
 
   routes.get("/", (c) => c.json(readState(db)));

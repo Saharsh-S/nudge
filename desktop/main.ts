@@ -16,10 +16,11 @@ import {
   shell,
   Tray,
 } from "electron";
+import type { Provider } from "../server/ai/models.ts";
 import type { NextStep, Tab } from "../server/nextStepTypes.ts";
 import { STEP_TABS } from "../server/nextStepTypes.ts";
 import type { BlobState } from "./bridge.ts";
-import { connect, loadKey } from "./key.ts";
+import { connect, loadAllKeys } from "./key.ts";
 import { importOldData } from "./oldData.ts";
 import { loadSettings, type Settings, saveSettings } from "./settings.ts";
 
@@ -74,8 +75,7 @@ async function start() {
   // Loaded only now, because it reads the data folder's location straight away.
   const { startServer } = await import("../server/start.ts");
   server = await startServer({ onChange: announceChange });
-  const key = await loadKey();
-  if (key) server.claude.apiKey = key;
+  await loadAllKeys(server.ai);
 
   settings = loadSettings();
   spot = settings.spot ?? corner(screen.getPrimaryDisplay().workArea);
@@ -216,8 +216,10 @@ function listen() {
   ipcMain.on("copied-here", (_event, text: string) => {
     if (plain(text)) lastCopied = plain(text);
   });
-  ipcMain.handle("connect", async (_event, key: string) => {
-    const problem = await connect(server.claude, key);
+  ipcMain.handle("connect", async (_event, key: string, rawProvider?: string) => {
+    const provider: Provider =
+      rawProvider === "openai" || rawProvider === "gemini" ? rawProvider : "claude";
+    const problem = await connect(server.ai, key, provider);
     if (!problem) announceChange();
     return problem;
   });

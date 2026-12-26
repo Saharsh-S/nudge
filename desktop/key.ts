@@ -1,37 +1,72 @@
 import fs from "node:fs";
 import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
 import { app, safeStorage } from "electron";
+import OpenAI from "openai";
+import type { AiClients } from "../server/ai/client.ts";
 import { explainError } from "../server/ai/errors.ts";
+import { PROVIDERS, type Provider } from "../server/ai/models.ts";
 
-const file = () => path.join(app.getPath("userData"), "claude-key");
+const KEY_FILES: Record<Provider, string> = {
+  claude: "claude-key",
+  openai: "openai-key",
+  gemini: "gemini-key",
+};
 
-/** Reads the saved key. Encrypted by the system: Keychain on Mac, DPAPI on Windows. */
-export async function loadKey(): Promise<string | null> {
-  if (!fs.existsSync(file())) return null;
+const keyFile = (provider: Provider) => path.join(app.getPath("userData"), KEY_FILES[provider]);
+
+/** Reads a saved key for one provider. Encrypted by the system: Keychain on Mac, DPAPI on Windows. */
+export async function loadKey(provider: Provider = "claude"): Promise<string | null> {
+  const file = keyFile(provider);
+  if (!fs.existsSync(file)) return null;
   try {
-    return (await safeStorage.decryptStringAsync(fs.readFileSync(file()))).result;
+    return (await safeStorage.decryptStringAsync(fs.readFileSync(file))).result;
   } catch {
-    console.error("The saved Claude key couldn't be read. Connect again to replace it.");
+    console.error(`The saved ${provider} key couldn't be read. Connect again to replace it.`);
     return null;
   }
 }
 
-/** Returns "" once the key works and is saved, or a message to show. Never logs the key. */
-export async function connect(claude: Anthropic, input: string): Promise<string> {
-  const key = input.trim();
-  if (!/^sk-ant-[\w-]+$/.test(key)) return "That doesn't look like a Claude API key. It should start with sk-ant-.";
-  try {
-    // Listing models is free, and shows whether Claude accepts the key.
-    await new Anthropic({ apiKey: key, maxRetries: 1 }).models.list({ limit: 1 });
-  } catch (cause) {
-    return explainError(cause).message;
+/** Loads all saved provider keys into the multi-provider AI hub at startup. */
+export async function loadAllKeys(ai: AiClients): Promise<void> {
+  for (const provider of PROVIDERS) {
+    const key = await loadKey(provider);
+    if (key) ai.setKey(provider, key);
   }
+}
+
+/** Returns "" once the key works and is saved, or a plain message to show. Never logs the key. */
+export async function connect(ai: AiClients, input: string, provider: Provider = "claude"): Promise<string> {
+  const key = input.trim();
+  if (provider === "claude" && !/^sk-ant-[\w-]+$/.test(key)) {
+    return "That doesn't look like a Claude API key. It should start with sk-ant-.";
+  }
+  if (provider === "openai" && !/^sk-[\w-]+$/.test(key)) {
+    return "That doesn't look like an OpenAI API key. It should start with sk-.";
+  }
+  if (provider === "gemini" && !/^AIza[\w-]+$/.test(key)) {
+    return "That doesn't look like a Gemini API key. It should start with AIza.";
+  }
+
   try {
-    fs.writeFileSync(file(), await safeStorage.encryptStringAsync(key), { mode: 0o600 });
+    // Listing models is free and verifies the provider accepts this key.
+    if (provider === "claude") {
+      await new Anthropic({ apiKey: key, maxRetries: 1 }).models.list({ limit: 1 });
+    } else if (provider === "openai") {
+      await new OpenAI({ apiKey: key, maxRetries: 1 }).models.list();
+    } else {
+      await new GoogleGenAI({ apiKey: key }).models.list({ config: { pageSize: 1 } });
+    }
+  } catch (cause) {
+    return explainError(cause, provider).message;
+  }
+
+  try {
+    fs.writeFileSync(keyFile(provider), await safeStorage.encryptStringAsync(key), { mode: 0o600 });
   } catch {
     return "The key works, but your computer wouldn't store it securely, so it wasn't saved.";
   }
-  claude.apiKey = key;
+  ai.setKey(provider, key);
   return "";
 }

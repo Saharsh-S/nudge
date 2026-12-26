@@ -1,3 +1,4 @@
+import type { Provider } from "../server/ai/models.ts";
 import type { Tab } from "../server/nextStepTypes.ts";
 
 export type BlobState = {
@@ -13,7 +14,7 @@ export type AgentBridge = {
   /** Text that was on the clipboard when the shortcut was pressed. */
   onCopiedText: (listener: (text: string) => void) => () => void;
   onOpenTab: (listener: (tab: Tab) => void) => () => void;
-  /** Something was saved, or Claude started or finished. */
+  /** Something was saved, or the agent started or finished. */
   onChange: (listener: () => void) => () => void;
   onBlobState: (listener: (state: BlobState) => void) => () => void;
   hidePanel: () => void;
@@ -23,7 +24,7 @@ export type AgentBridge = {
   copy: (text: string) => Promise<void>;
   /** The user copied this from the panel themselves. */
   copiedHere: (text: string) => void;
-  /** Checks the key with Claude, then stores it encrypted. Returns "" or what went wrong. */
-  connect: (key: string) => Promise<string>;
+  /** Checks the key with the provider, then stores it encrypted. Returns "" or what went wrong. */
+  connect: (key: string, provider?: Provider) => Promise<string>;
   blob: { solid: (solid: boolean) => void; down: () => void; up: () => void; menu: () => void };
 };

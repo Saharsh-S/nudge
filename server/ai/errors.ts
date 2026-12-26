@@ -1,21 +1,26 @@
 import Anthropic, { CredentialsError } from "@anthropic-ai/sdk";
+import { ApiError as GeminiApiError } from "@google/genai";
+import OpenAI from "openai";
 import type { AiError } from "./events.ts";
+import { type Provider, PROVIDER_CATALOG } from "./models.ts";
 
 const error = (code: AiError["code"], message: string): AiError => ({ type: "error", code, message });
 
-export const REFUSED = error("refused", "Claude declined this request. Try rewording it.");
+export const REFUSED = error("refused", "The agent declined this request. Try rewording it.");
 export const CUT_OFF = error("cut_off", "The reply was cut off before it finished.");
-export const INVALID = error("invalid", "Claude's reply came back in the wrong shape. Retry usually fixes it.");
+export const INVALID = error("invalid", "The agent's reply came back in the wrong shape. Retry usually fixes it.");
 
-const NO_CREDENTIALS = error("no_credentials", "The app isn't connected to Claude yet.");
-const NO_CREDIT = error(
-  "no_credit",
-  "Your Claude Console account has a billing problem or no credit. Check Billing at platform.claude.com.",
-);
+export const noCredentials = (provider: Provider): AiError =>
+  error("no_credentials", `The app isn't connected to ${PROVIDER_CATALOG[provider].label} yet.`);
 
-/** Turns any failure into words the user can act on. */
-export function explainError(cause: unknown): AiError {
-  if (cause instanceof CredentialsError) return NO_CREDENTIALS;
+/** Turns any provider failure into plain words the user can act on. */
+export function explainError(cause: unknown, provider: Provider = "claude"): AiError {
+  const info = PROVIDER_CATALOG[provider];
+  const label = info.label;
+
+  if (cause instanceof CredentialsError) return noCredentials("claude");
+
+  // Anthropic (Claude)
   if (cause instanceof Anthropic.APIConnectionError) {
     return error("offline", "Can't reach Claude. Check your internet connection.");
   }
@@ -23,12 +28,13 @@ export function explainError(cause: unknown): AiError {
     return error("spend_limit", "You've reached your monthly Claude spend limit. You can review it in the Console.");
   }
   if (cause instanceof Anthropic.APIError) {
-    // Errors that arrive mid-stream have a type but no useful status, so check both.
     const is = (status: number, type: string) => cause.status === status || cause.type === type;
     if (is(401, "authentication_error")) {
       return error("bad_credentials", "Claude didn't accept your sign-in or API key. It may have expired.");
     }
-    if (is(402, "billing_error")) return NO_CREDIT;
+    if (is(402, "billing_error")) {
+      return error("no_credit", "Your Claude Console account has a billing problem or no credit. Check Billing at platform.claude.com.");
+    }
     if (is(403, "permission_error")) {
       return error("not_allowed", "Your Claude Console account doesn't have access to this model.");
     }
@@ -43,5 +49,55 @@ export function explainError(cause: unknown): AiError {
       );
     }
   }
-  return error("unknown", "Something went wrong while talking to Claude.");
+
+  // OpenAI (ChatGPT)
+  if (cause instanceof OpenAI.APIConnectionError) {
+    return error("offline", "Can't reach ChatGPT (OpenAI). Check your internet connection.");
+  }
+  if (cause instanceof OpenAI.APIError) {
+    if (cause.status === 401) {
+      return error("bad_credentials", "OpenAI didn't accept your API key. Check it at platform.openai.com.");
+    }
+    if (cause.status === 402 || cause.code === "insufficient_quota") {
+      return error("no_credit", "Your OpenAI account has no remaining credit or billing isn't set up at platform.openai.com.");
+    }
+    if (cause.status === 403 || cause.status === 404) {
+      return error("not_allowed", "Your OpenAI account doesn't have access to this model. Try picking another model in the Agent tab.");
+    }
+    if (cause.status === 429) {
+      return error("rate_limited", "Too many OpenAI requests right now. Wait a minute, then retry.");
+    }
+    if (cause.status === 503 || cause.status === 500) {
+      return error("busy", "OpenAI is busy right now. Retry in a moment.");
+    }
+    if (cause.status === 400) {
+      return error("rejected", "OpenAI couldn't accept this request. Try another model or retry.");
+    }
+  }
+
+  // Google GenAI (Gemini)
+  if (cause instanceof GeminiApiError) {
+    if (cause.status === 401 || (cause.status === 400 && /api[_ ]?key/i.test(cause.message))) {
+      return error("bad_credentials", "Gemini didn't accept your API key. Check it at aistudio.google.com.");
+    }
+    if (cause.status === 403) {
+      return error("not_allowed", "Your Gemini API key doesn't have access to this model.");
+    }
+    if (cause.status === 429) {
+      return error("rate_limited", "Gemini rate limit reached. Wait a moment, then retry.");
+    }
+    if (cause.status === 503 || cause.status === 500) {
+      return error("busy", "Gemini is busy right now. Retry in a moment.");
+    }
+    if (cause.status === 400) {
+      return error("rejected", "Gemini couldn't accept this request. Try another model or rewording it.");
+    }
+  }
+
+  // Generic network failure from fetch inside Gemini/OpenAI SDKs
+  if (cause instanceof TypeError && /fetch|network/i.test(cause.message)) {
+    return error("offline", `Can't reach ${label}. Check your internet connection.`);
+  }
+
+  return error("unknown", `Something went wrong while talking to ${label}.`);
 }
