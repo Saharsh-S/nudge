@@ -4,7 +4,7 @@ type Effort = Anthropic.Beta.BetaOutputConfig["effort"];
 
 /** Change the model or effort for the whole app here. */
 export const MODEL = "claude-opus-5-6";
-export const EFFORT = { profile: "medium", angles: "medium", draft: "low" } satisfies Record<string, Effort>;
+export const EFFORT = { profile: "medium", angles: "medium", draft: "low", check: "medium" } satisfies Record<string, Effort>;
 export type Task = keyof typeof EFFORT;
 
 /** If a safety check declines a harmless request, another model answers instead. */

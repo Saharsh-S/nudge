@@ -2,8 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { CHANNELS, type Channel } from "../channels.ts";
+import type { AvoidRule } from "../draftChecks.ts";
 import { readNoteLimit } from "../drafts.ts";
 import { readState, removeStaleEvidence } from "../profile.ts";
+import { isUsed } from "../profileTypes.ts";
 
 export type Sample = { id: number; channel: Channel; text: string };
 export type Setup = {
@@ -14,6 +16,8 @@ export type Setup = {
   /** Whether a voice profile has been approved. */
   voiceReady: boolean;
   noteLimit: number;
+  /** Active "Things to avoid" traits from the approved voice profile. */
+  avoid: AvoidRule[];
 };
 
 export const MAX_SAMPLE_LENGTH = 20_000;
@@ -48,13 +52,18 @@ export function samplesRoutes(db: DatabaseSync, connected: () => boolean) {
   }
 
   routes.get("/setup", (c) => {
+    const active = readState(db).active;
+    const avoid: AvoidRule[] = (active?.traits ?? [])
+      .filter((trait) => trait.section === "avoid" && isUsed(trait))
+      .map(({ channel, text }) => ({ channel, text }));
     const setup: Setup = {
       samples: db.prepare("SELECT id, channel, text FROM samples ORDER BY id DESC").all() as Sample[],
       aboutMe: readAboutMe(db),
       privacyAccepted: privacyAccepted(db),
       connected: connected(),
-      voiceReady: readState(db).active !== null,
+      voiceReady: active !== null,
       noteLimit: readNoteLimit(db),
+      avoid,
     };
     return c.json(setup);
   });

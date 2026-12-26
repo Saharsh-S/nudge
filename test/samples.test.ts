@@ -29,7 +29,7 @@ function open(name: string) {
 test("samples, About me and the privacy choice survive a restart", async () => {
   const first = open("restart");
   assert.deepEqual(await first.setup(), {
-    samples: [], aboutMe: "", privacyAccepted: false, connected: true, voiceReady: false, noteLimit: 200,
+    samples: [], aboutMe: "", privacyAccepted: false, connected: true, voiceReady: false, noteLimit: 200, avoid: [],
   });
   await first.call("POST", "/privacy");
   await first.call("POST", "/samples", { channel: "email", texts: ["One", "Two"] });
