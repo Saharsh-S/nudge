@@ -20,9 +20,13 @@ import { api } from "./api.ts";
 import { Blob } from "./Blob.tsx";
 import { ConnectClaude } from "./ConnectClaude.tsx";
 import { Drafting } from "./Drafting.tsx";
+import { FindMore } from "./FindMore.tsx";
 
 type Props = {
-  copied: string;
+  /** Text to open. `nonce` changes each time, so the same text can be opened again. */
+  copied: { text: string; nonce: number } | null;
+  /** Someone changed on another page. */
+  touched: { id: number; nonce: number } | null;
   setup: Setup;
   openRequest?: { id: number; nonce: number } | null;
   onConnected: () => Promise<void>;
@@ -34,7 +38,7 @@ type Source = { text: string; edited: boolean; id?: number };
 
 const describe = ({ role, company }: PersonDetails) => [role, company].filter(Boolean).join(" at ");
 
-export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onOpenTracker }: Props) {
+export function Person({ copied, touched, setup, openRequest, onConnected, onOpenTab, onOpenTracker }: Props) {
   const { connected } = setup;
   const [recent, setRecent] = useState<ProspectSummary[]>([]);
   const [source, setSource] = useState<Source | null>(null);
@@ -44,10 +48,14 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
   const [searching, setSearching] = useState(false);
   const [typing, setTyping] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [researching, setResearching] = useState(false);
   /** Looking through the reasons again after picking one. */
   const [rechoosing, setRechoosing] = useState(false);
   const [waiting, setWaiting] = useState("");
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  /** Changes when the person was changed on another page, so their message is shown afresh. */
+  const [version, setVersion] = useState(0);
   const [aiError, setAiError] = useState<AiError | null>(null);
   const request = useRef<AbortController | null>(null);
   const findButton = useRef<HTMLButtonElement>(null);
@@ -69,20 +77,23 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
     setPasteDuplicates([]);
     setTyping(false);
     setWriting(false);
+    setResearching(false);
     setRechoosing(false);
     setWaiting("");
     setError("");
+    setSaved("");
     setAiError(null);
   }
 
   // New copied text opens straight away, unless that would throw away something unfinished.
-  const unfinished = searching || typing || writing || source?.edited === true;
+  const unfinished = searching || typing || writing || researching || source?.edited === true;
   const latest = useRef(unfinished);
   latest.current = unfinished;
   useEffect(() => {
     if (!copied) return;
-    if (latest.current) setWaiting(copied);
-    else start({ text: copied, edited: false });
+    const { text } = copied;
+    if (!latest.current) start({ text, edited: false });
+    else if (text) setWaiting(text);
   }, [copied]);
   // So pressing Return is enough to continue.
   useEffect(() => {
@@ -133,6 +144,28 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
   useEffect(() => {
     if (openRequest) void open(openRequest.id);
   }, [openRequest, open]);
+
+  const showing = useRef<number | null>(null);
+  showing.current = prospect?.id ?? null;
+  useEffect(() => {
+    if (!touched || touched.id !== showing.current || latest.current) return;
+    void open(touched.id).then(() => setVersion((n) => n + 1));
+  }, [touched, open]);
+
+  async function saveForLater() {
+    if (!source) return;
+    setError("");
+    try {
+      await api("POST", "/api/queue/later", { text: source.text });
+      const next = waitingRef.current;
+      start(null);
+      setWaiting(next);
+      setSaved("Saved. I'll find reasons, and they'll be waiting under Today.");
+      await loadRecent();
+    } catch (cause) {
+      setError((cause as Error).message);
+    }
+  }
 
   async function find() {
     if (!source) return;
@@ -209,6 +242,11 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
           </div>
         </div>
       )}
+      {saved && (
+        <p role="status" className="note">
+          {saved}
+        </p>
+      )}
       {error && (
         <p role="alert" className="error-text">
           {error}
@@ -269,7 +307,7 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
             onChange={(event) => setSource({ ...source, text: event.target.value, edited: true })}
           />
           {tooLong && <p className="error-text">That's too much text. Keep the parts about this person.</p>}
-          <p className="note">Nothing is saved or sent to Claude until you press Find reasons.</p>
+          <p className="note">Nothing is saved or sent to Claude until you press Find reasons{source.id === undefined && " or Save for later"}.</p>
           <div className="actions">
             <button
               ref={findButton}
@@ -279,6 +317,11 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
             >
               Find reasons
             </button>
+            {source.id === undefined && (
+              <button type="button" disabled={!source.text.trim() || tooLong} onClick={() => void saveForLater()}>
+                Save for later
+              </button>
+            )}
             <button type="button" className="quiet" onClick={() => (source.id ? void open(source.id) : start(null))}>
               Cancel
             </button>
@@ -337,6 +380,8 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
         )}
         {suggested || chosen ? (
           <h3>{choosing ? "Why reach out?" : "Your reason"}</h3>
+        ) : prospect.prep === "pending" ? (
+          <p role="status">I'm still looking for reasons. They'll be under Today when they're ready.</p>
         ) : (
           <div className="card">
             <h3>Nothing specific enough here</h3>
@@ -356,7 +401,7 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
               type="button"
               className="angle"
               aria-pressed={angle.chosen}
-              disabled={writing}
+              disabled={writing || researching}
               onClick={() => {
                 if (!choosing) return setRechoosing(true);
                 void change(id, () => api("POST", `/api/prospects/${id}/angles/${angle.id}/choose`)).then(
@@ -385,9 +430,19 @@ export function Person({ copied, setup, openRequest, onConnected, onOpenTab, onO
             Change reason
           </button>
         )}
-        {(chosen || prospect.drafts.length > 0) && (
+        {choosing && !prospect.doNotContact && (
+          <FindMore
+            key={`more-${id}`}
+            prospect={prospect}
+            onBusy={setResearching}
+            onChanged={() => change(id, async () => {})}
+            onFindReasons={() => setSource({ text: prospect.sourceText, edited: false, id })}
+            onConnected={onConnected}
+          />
+        )}
+        {(chosen || prospect.drafts.some((draft) => draft.kind === "first")) && (
           <Drafting
-            key={`draft-${id}`}
+            key={`draft-${id}-${version}`}
             prospect={prospect}
             angleId={chosen?.id}
             setup={setup}
@@ -547,7 +602,7 @@ function Details({
   );
 }
 
-function OwnAngle({
+export function OwnAngle({
   onTyping,
   onSave,
 }: {

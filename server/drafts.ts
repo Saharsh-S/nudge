@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Channel } from "./channels.ts";
 import { transaction } from "./db.ts";
-import { DEFAULT_NOTE_LIMIT, type Draft, type DraftText, type Version } from "./draftTypes.ts";
+import { currentDraft, DEFAULT_NOTE_LIMIT, type Draft, type DraftKind, type DraftText, type Version } from "./draftTypes.ts";
 import {
   DEFAULT_LINKEDIN_MONTHLY_LIMIT,
   type HandoffVia,
@@ -19,10 +19,10 @@ type VersionRow = Omit<Version, "kept" | "stopped"> & { kept: string; stopped: n
 export function readDrafts(db: DatabaseSync, prospectId: number): Draft[] {
   const rows = db
     .prepare(
-      `SELECT id, channel, angle_id AS angleId, version_id AS versionId, subject, body,
+      `SELECT id, channel, kind, angle_id AS angleId, version_id AS versionId, subject, body,
               handed_off_at AS handedOffAt, handed_off_via AS handedOffVia
        FROM drafts
-       WHERE prospect_id = ? AND kind = 'first' ORDER BY updated_at DESC, id DESC`,
+       WHERE prospect_id = ? ORDER BY updated_at DESC, id DESC`,
     )
     .all(prospectId) as Omit<Draft, "versions" | "sent">[];
   const versions = db.prepare(
@@ -93,6 +93,7 @@ export function saveWritten(
   angleId: number | null,
   channel: Channel,
   written: Written,
+  kind: DraftKind = "first",
 ): boolean {
   return transaction(db, () => {
     // Either may have been deleted or marked Do not contact while Claude was writing.
@@ -101,14 +102,18 @@ export function saveWritten(
       | undefined;
     if (!row || row.dnc === 1) return false;
     const angle = angleId !== null && db.prepare("SELECT 1 FROM angles WHERE id = ?").get(angleId) ? angleId : null;
-    const current = readDrafts(db, prospectId).find((draft) => draft.channel === channel);
+    const current = currentDraft(readDrafts(db, prospectId), channel, kind);
     if (current) keepEdits(db, current);
     const id =
       current?.id ??
       Number(
         db
-          .prepare("INSERT INTO drafts (prospect_id, channel, body) VALUES (?, ?, '')")
-          .run(prospectId, channel).lastInsertRowid,
+          .prepare(
+            `INSERT INTO drafts (prospect_id, channel, kind, body, round)
+             SELECT ?1, ?2, ?3, '', coalesce(max(round), 0) + 1 FROM drafts
+             WHERE prospect_id = ?1 AND channel = ?2 AND kind = ?3`,
+          )
+          .run(prospectId, channel, kind).lastInsertRowid,
       );
     db.prepare("UPDATE drafts SET angle_id = ? WHERE id = ?").run(angle, id);
     show(db, id, addVersion(db, id, { ...written, author: "ai" }), written);
@@ -223,7 +228,7 @@ export function waitingForDraft(db: DatabaseSync): string | null {
   const row = db
     .prepare(
       `SELECT name FROM prospects WHERE id = (SELECT max(id) FROM prospects)
-         AND do_not_contact = 0
+         AND do_not_contact = 0 AND saved_for_later = 0
          AND EXISTS (SELECT 1 FROM angles WHERE prospect_id = prospects.id AND chosen = 1)
          AND NOT EXISTS (SELECT 1 FROM drafts WHERE prospect_id = prospects.id)`,
     )

@@ -28,17 +28,19 @@ To start one, say: **"Build spec 01."** Try the result, then say what to change 
 | 12 | [Backups](12-backups.md) | Restore, export or delete your data | Done |
 | 13 | [Send handoff](13-send-handoff.md) | Open a finished email in Gmail | Done |
 | 14 | [Tracker](14-tracker.md) | See who you contacted and what happened | Done |
-| 15 | [Follow-ups](15-follow-ups.md) | Get follow-ups drafted when due | To do |
-| 16 | [Daily queue](16-daily-queue.md) | Finish the day's outreach from one screen | To do |
+| 15 | [Follow-ups](15-follow-ups.md) | Get follow-ups drafted when due | Building |
+| 16 | [Daily queue](16-daily-queue.md) | Finish the day's outreach from one screen | Done |
 
 ## Phase 3: Make it smarter
 | # | Spec | What you can do afterwards | Status |
 |---|---|---|---|
-| 17 | [Learn from edits](17-learn-from-edits.md) | Approve rules it noticed in your edits | To do |
-| 18 | [Results](18-results.md) | See time spent and replies | To do |
-| 19 | [Public research](19-public-research.md) | Find sourced facts outside LinkedIn | To do |
+| 17 | [Learn from edits](17-learn-from-edits.md) | Approve rules it noticed in your edits | Building |
+| 18 | [Results](18-results.md) | See time spent and replies | Done |
+| 19 | [Public research](19-public-research.md) | Find sourced facts outside LinkedIn | Building |
 
 Statuses: To do, Building, Done.
+
+Specs 15 to 19 have only been run on a Mac, not on real Windows. 15, 17 and 19 stay at Building until their unticked checks pass with the real Claude.
 
 ## Other files
 - [00-overview.md](00-overview.md): the design and shared rules every spec relies on

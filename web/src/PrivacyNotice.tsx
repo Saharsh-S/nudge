@@ -21,9 +21,10 @@ export function PrivacyNotice({ onAccept }: { onAccept: () => void }) {
       <p>What you save is stored on this computer.</p>
       <p>
         When I learn your voice or write a draft, I send the text I need to Anthropic's Claude API: your samples,
-        what you tell me about yourself and what you paste about someone. Anthropic keeps it for 30 days with the
+        what you tell me about yourself, and what you paste about someone or from them. Anthropic keeps it for 30 days with the
         model I use. Leave out anything confidential.
       </p>
+      <p>If you press Find more, I also send that person's name, role and company, to search the public web.</p>
       {error && (
         <p role="alert" className="error-text">
           {error}

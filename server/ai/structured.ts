@@ -1,7 +1,7 @@
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { asAiClients, type AiClient } from "./client.ts";
-import { EFFORT, REFUSAL_FALLBACK, type Task } from "./config.ts";
+import { effortFor, refusalFallback, type Task } from "./config.ts";
 import { CUT_OFF, INVALID, noCredentials, REFUSED } from "./errors.ts";
 import type { AiError } from "./events.ts";
 import { logFailure, logReply } from "./log.ts";
@@ -135,8 +135,8 @@ export async function askForData<T extends z.ZodType>(
       {
         model,
         max_tokens: 16000,
-        output_config: { effort: EFFORT[task], format: betaZodOutputFormat(schema) },
-        ...REFUSAL_FALLBACK,
+        output_config: { ...effortFor(model, task), format: betaZodOutputFormat(schema) },
+        ...refusalFallback(model),
         system,
         messages: [{ role: "user", content: prompt }],
       },

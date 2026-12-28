@@ -30,12 +30,18 @@ function advice(next: NextStep): string {
       return `I found reasons to reach out${next.name ? ` to ${next.name}` : ""}. Pick one?`;
     case "write":
       return `Ready when you are. Shall I write to ${next.name || "them"}?`;
+    case "follow_up":
+      return next.count === 1
+        ? `A good day to write to ${next.name || "someone"} again. Want to?`
+        : `${next.count} people are ready for a follow-up. Start with ${next.name || "the first"}?`;
     case "drafting":
       return `Writing to ${next.name || "them"}…`;
     case "review":
       return "I think I've got your voice. Check my notes?";
     case "about":
       return "Tell me a little about you.";
+    case "edits":
+      return "You keep changing some of the same things. Want to look together?";
     case "ready":
       return agent?.shortcut
         ? `Copy the text on someone's profile, then click me or press ${agent.shortcut}.`
@@ -52,7 +58,13 @@ function BlobWindow() {
   useEffect(() => {
     const load = () => void api<NextStep>("GET", "/api/next-step").then(setNext, () => {});
     load();
-    return agent?.onChange(load);
+    // Follow-ups come due as days pass, not only when something is saved.
+    const timer = setInterval(load, 30 * 60 * 1000);
+    const forget = agent?.onChange(load);
+    return () => {
+      clearInterval(timer);
+      forget?.();
+    };
   }, []);
   useEffect(() => agent?.onBlobState(setState), []);
 

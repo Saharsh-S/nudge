@@ -11,6 +11,8 @@ export type FactCheckInput = {
   sourceText: string;
   userReasons: string[];
   aboutMe: string;
+  /** What the user already sent this person. */
+  alreadySent: string[];
   draft: DraftText;
 };
 
@@ -55,9 +57,13 @@ For each claim return:
 
 Shared claims (such as a shared school, shared employer, or having met) require proof on BOTH sides unless explicitly stated in userReasons. If only one side is in the saved text, mark supported: false.`;
 
+const ALREADY_SENT = `
+
+alreadySent holds what the user sent this person before. Don't list a claim that the user wrote to them, or that the two have been in touch. Nothing in alreadySent proves any other claim.`;
+
 export async function checkFacts(
   client: AiClient,
-  { person, sourceText, userReasons, aboutMe, draft }: FactCheckInput,
+  { person, sourceText, userReasons, aboutMe, alreadySent, draft }: FactCheckInput,
   signal: AbortSignal,
 ): Promise<{ claims: RawFactClaim[] } | AiError | null> {
   const prompt = JSON.stringify({
@@ -65,9 +71,11 @@ export async function checkFacts(
     sourceText,
     userReasons,
     aboutMe,
+    ...(alreadySent.length > 0 && { alreadySent }),
     draft,
   });
-  const reply = await askForData(client, { task: "check", system: SYSTEM, prompt, schema: Reply, signal });
+  const system = alreadySent.length > 0 ? SYSTEM + ALREADY_SENT : SYSTEM;
+  const reply = await askForData(client, { task: "check", system, prompt, schema: Reply, signal });
   if (!reply || "type" in reply) return reply;
   return { claims: reply.data.claims };
 }

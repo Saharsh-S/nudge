@@ -16,6 +16,7 @@ import type { Sample } from "../../server/routes/samples.ts";
 import { AiErrorNotice } from "./AiErrorNotice.tsx";
 import { agent } from "./agent.ts";
 import { api } from "./api.ts";
+import { Rules } from "./Rules.tsx";
 import { ConnectClaude } from "./ConnectClaude.tsx";
 
 type Props = { samples: Sample[]; connected: boolean; onConnected: () => Promise<void> };
@@ -105,6 +106,8 @@ export function VoiceProfile({ samples, connected, onConnected }: Props) {
       </div>
       {aiError && <AiErrorNotice error={aiError} onConnected={onConnected} onRetry={() => void learn()} />}
       {error && <ErrorText text={error} />}
+
+      <Rules samples={samples} connected={connected} onConnected={onConnected} onChanged={onConnected} />
 
       {draft && <DraftReview draft={draft} hasActive={active !== null} samples={samples} run={run} />}
 

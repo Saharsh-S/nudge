@@ -17,10 +17,10 @@
 - Notifications, streaks or bulk approval
 
 ## Done when
-- [ ] The queue survives being closed halfway
-- [ ] The whole flow works from the keyboard
-- [ ] Each message is still reviewed individually
-- [ ] An empty queue explains what to do next
+- [x] The queue survives being closed halfway
+- [x] The whole flow works from the keyboard
+- [x] Each message is still reviewed individually
+- [x] An empty queue explains what to do next
 
 ## Try it
 1. Save five people the night before.

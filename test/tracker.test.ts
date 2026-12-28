@@ -87,6 +87,7 @@ test("trial sent messages appear correctly in Tracker with stages, search, filte
     assert.equal(anaRow.channel, "email");
     assert.equal(anaRow.company, "North");
     assert.ok(anaRow.lastContactAt);
+    assert.equal(samRow.lastContactAt, null); // Saving and drafting aren't contact.
     assert.equal(samRow.stage, "drafting");
     assert.equal(samRow.channel, "linkedin_note");
 

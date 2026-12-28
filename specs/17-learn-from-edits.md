@@ -17,9 +17,9 @@
 - Learning from typos or changes to facts
 
 ## Done when
-- [ ] One-off edits never create a rule
-- [ ] Rejected rules are not suggested again
-- [ ] Each rule can be turned off
+- [x] One-off edits never create a rule
+- [x] Rejected rules are not suggested again
+- [x] Each rule can be turned off
 - [ ] Later drafts follow accepted rules
 
 ## Try it

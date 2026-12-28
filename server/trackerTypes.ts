@@ -1,5 +1,7 @@
 // Shared by the server and the screen, so nothing here may use Node or the database.
 import type { Channel } from "./channels.ts";
+import type { DraftKind, DraftText } from "./draftTypes.ts";
+import type { FollowUp, Note } from "./followUpTypes.ts";
 import type { Prospect } from "./prospectTypes.ts";
 
 export const STAGES = ["drafting", "sent", "replied", "booked", "met", "declined", "closed"] as const;
@@ -25,6 +27,8 @@ export type TrackerEvent = {
   prospectId: number;
   draftId: number | null;
   kind: EventKind;
+  /** Which kind of message was sent. Only means something for "sent". */
+  draftKind: DraftKind;
   channel: Channel;
   note: string;
   createdAt: string;
@@ -63,5 +67,11 @@ export type TrackerDetail = Prospect & {
   channel: Channel | null;
   lastContactAt: string | null;
   events: TrackerEvent[];
+  /** Null when there's nothing to follow up on. */
+  followUp: FollowUp | null;
+  /** Pasted replies and chat notes, newest first. */
+  notes: Note[];
+  /** What was sent to ask for a chat, oldest first. */
+  outreach: DraftText[];
   duplicates: DuplicateMatch[];
 };

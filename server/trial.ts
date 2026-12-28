@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { UsageEntry } from "./ai/client.ts";
 import type { Channel } from "./channels.ts";
 import { transaction } from "./db.ts";
-import type { DraftText } from "./draftTypes.ts";
+import type { DraftKind, DraftText } from "./draftTypes.ts";
 import {
   estimateCostUsd,
   medianMinutes,
@@ -68,11 +68,11 @@ export function saveUsualMinutes(db: DatabaseSync, minutes: number): void {
 export function readDraftSent(db: DatabaseSync, draftId: number): SentRecord | null {
   const row = db
     .prepare(
-      `SELECT id AS eventId, created_at AS sentAt, active_seconds AS activeSeconds, rating, reasons
+      `SELECT id AS eventId, created_at AS sentAt, active_seconds AS activeSeconds, rating, reasons, sample_id AS sampleId
        FROM events WHERE draft_id = ? AND kind = 'sent' ORDER BY id DESC LIMIT 1`,
     )
     .get(draftId) as
-    | { eventId: number; sentAt: string; activeSeconds: number; rating: string | null; reasons: string }
+    | { eventId: number; sentAt: string; activeSeconds: number; rating: string | null; reasons: string; sampleId: number | null }
     | undefined;
   if (!row) return null;
   return {
@@ -81,6 +81,7 @@ export function readDraftSent(db: DatabaseSync, draftId: number): SentRecord | n
     activeSeconds: Number(row.activeSeconds),
     rating: parseRating(row.rating),
     reasons: parseReasons(row.reasons),
+    savedAsSample: row.sampleId !== null,
   };
 }
 
@@ -96,8 +97,8 @@ export function markDraftSent(
 ): (SentRecord & { usualMinutes: number | null }) | null {
   return transaction(db, () => {
     const draft = db
-      .prepare("SELECT id, prospect_id AS prospectId, channel, active_seconds AS activeSeconds FROM drafts WHERE id = ?")
-      .get(draftId) as { id: number; prospectId: number; channel: Channel; activeSeconds: number } | undefined;
+      .prepare("SELECT id, prospect_id AS prospectId, channel, kind, active_seconds AS activeSeconds FROM drafts WHERE id = ?")
+      .get(draftId) as { id: number; prospectId: number; channel: Channel; kind: DraftKind; activeSeconds: number } | undefined;
     if (!draft) return null;
 
     const now = new Date().toISOString();
@@ -114,8 +115,8 @@ export function markDraftSent(
     ).run(subject, body, subject, body, totalSeconds, now, now, draftId);
 
     const existing = db
-      .prepare("SELECT id, created_at AS sentAt, rating, reasons FROM events WHERE draft_id = ? AND kind = 'sent' ORDER BY id DESC LIMIT 1")
-      .get(draftId) as { id: number; sentAt: string; rating: string | null; reasons: string } | undefined;
+      .prepare("SELECT id, created_at AS sentAt, rating, reasons, sample_id AS sampleId FROM events WHERE draft_id = ? AND kind = 'sent' ORDER BY id DESC LIMIT 1")
+      .get(draftId) as { id: number; sentAt: string; rating: string | null; reasons: string; sampleId: number | null } | undefined;
 
     let eventId: number;
     let sentAt: string;
@@ -137,10 +138,10 @@ export function markDraftSent(
       eventId = Number(
         db
           .prepare(
-            `INSERT INTO events (prospect_id, draft_id, kind, channel, final_subject, final_body, active_seconds, created_at)
-             VALUES (?, ?, 'sent', ?, ?, ?, ?, ?)`,
+            `INSERT INTO events (prospect_id, draft_id, kind, draft_kind, channel, final_subject, final_body, active_seconds, created_at)
+             VALUES (?, ?, 'sent', ?, ?, ?, ?, ?, ?)`,
           )
-          .run(draft.prospectId, draftId, draft.channel, subject, body, totalSeconds, now).lastInsertRowid,
+          .run(draft.prospectId, draftId, draft.kind, draft.channel, subject, body, totalSeconds, now).lastInsertRowid,
       );
       sentAt = now;
     }
@@ -151,6 +152,7 @@ export function markDraftSent(
       activeSeconds: totalSeconds,
       rating,
       reasons,
+      savedAsSample: existing != null && existing.sampleId !== null,
       usualMinutes: readUsualMinutes(db),
     };
   });
@@ -170,16 +172,17 @@ export function saveTrialFeedback(
   if (changes === 0) return null;
   const row = db
     .prepare(
-      `SELECT id AS eventId, created_at AS sentAt, active_seconds AS activeSeconds, rating, reasons
+      `SELECT id AS eventId, created_at AS sentAt, active_seconds AS activeSeconds, rating, reasons, sample_id AS sampleId
        FROM events WHERE id = ?`,
     )
-    .get(eventId) as { eventId: number; sentAt: string; activeSeconds: number; rating: string | null; reasons: string };
+    .get(eventId) as { eventId: number; sentAt: string; activeSeconds: number; rating: string | null; reasons: string; sampleId: number | null };
   return {
     eventId: Number(row.eventId),
     sentAt: row.sentAt,
     activeSeconds: Number(row.activeSeconds),
     rating: parseRating(row.rating),
     reasons: parseReasons(row.reasons),
+    savedAsSample: row.sampleId !== null,
   };
 }
 

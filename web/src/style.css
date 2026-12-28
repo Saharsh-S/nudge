@@ -1008,3 +1008,123 @@ button.danger:hover:not(:disabled) {
 
 
 
+
+/* Follow-ups */
+.follow-ups {
+  margin-bottom: 16px;
+}
+
+.follow-ups > .note {
+  margin-top: 12px;
+}
+
+.date-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.date-row input[type="date"] {
+  width: auto;
+}
+
+.saved-note {
+  margin: 8px 0;
+}
+
+/* Today */
+.queue-kind {
+  margin: 14px 0 0;
+}
+
+.queue-kind + h2 {
+  margin-top: 0;
+}
+
+.today .angle kbd {
+  margin-right: 4px;
+}
+
+.add-someone {
+  margin-top: 16px;
+}
+
+.empty .add-someone {
+  justify-content: center;
+}
+
+/* Rules */
+.edit-example {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.edit-example del {
+  color: var(--soft);
+}
+
+.edit-example ins {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.compare {
+  margin-top: 8px;
+}
+
+/* Results */
+.results table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.results th,
+.results td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.results th:first-child {
+  text-align: left;
+}
+
+.results thead th,
+.results tbody th {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.results tfoot {
+  font-weight: 600;
+}
+
+.rates {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rates li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Find more */
+.find-more {
+  margin-top: 24px;
+}
+
+.find-more a {
+  overflow-wrap: anywhere;
+}

@@ -34,6 +34,7 @@ test("medianMinutes and cost helpers calculate accurately across edge cases", ()
 
   // 1M input + 1M output on claude-sonnet-4-6 = $3 + $15 = $18
   assert.equal(estimateCostUsd("claude-sonnet-4-6", 1_000_000, 1_000_000), 18);
+  assert.equal(estimateCostUsd("claude-opus-5-6", 1_000_000, 1_000_000, 1_000_000), 24.2);
   assert.equal(formatUsd(0), "$0.00");
   assert.equal(formatUsd(0.002), "<$0.01");
   assert.equal(formatUsd(1.234), "$1.23");

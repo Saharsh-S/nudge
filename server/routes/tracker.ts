@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { z } from "zod";
 import { CHANNELS } from "../channels.ts";
+import { localDate } from "../followUpTypes.ts";
 import {
   findDuplicateContacts,
   listTracker,
@@ -16,6 +17,8 @@ const StageEventBody = z.object({
   kind: z.enum(EVENT_KINDS),
   note: z.string().trim().max(MAX_EVENT_NOTE_LENGTH).default(""),
   channel: z.enum(CHANNELS).optional(),
+  /** The day it happened, if not today. */
+  date: z.iso.date().optional(),
 });
 
 const DoNotContactBody = z.object({
@@ -60,7 +63,12 @@ export function trackerRoutes(db: DatabaseSync): Hono {
       return c.json({ error: `Pick a valid stage and keep notes under ${MAX_EVENT_NOTE_LENGTH} characters.` }, 400);
     }
     const prospectId = Id.parse(c.req.param("id"));
-    const event = recordStageEvent(db, prospectId, body.data);
+    const { date, ...change } = body.data;
+    const today = localDate(new Date());
+    if (date && date > today) return c.json({ error: "Pick today or an earlier date." }, 400);
+    // Noon, so the day stays the same in nearby time zones.
+    const createdAt = date && date !== today ? new Date(`${date}T12:00:00`).toISOString() : undefined;
+    const event = recordStageEvent(db, prospectId, { ...change, ...(createdAt && { createdAt }) });
     if (!event) return c.json({ error: "That person is no longer saved." }, 404);
     const detail = readTrackerDetail(db, prospectId);
     return c.json({ event, detail }, 201);

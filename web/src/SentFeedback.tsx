@@ -41,6 +41,16 @@ export function SentFeedback({ sent, askUsualMinutes, onUpdated, onUsualSaved }:
     }
   }
 
+  async function saveSample() {
+    setError("");
+    try {
+      await api("POST", `/api/trial/events/${sent.eventId}/sample`);
+      onUpdated({ ...sent, rating: "sounds_like_me", savedAsSample: true });
+    } catch (cause) {
+      setError((cause as Error).message);
+    }
+  }
+
   function toggleReason(reason: Reason) {
     const nextReasons = reasons.includes(reason)
       ? reasons.filter((item) => item !== reason)
@@ -105,6 +115,20 @@ export function SentFeedback({ sent, askUsualMinutes, onUpdated, onUsualSaved }:
           ))}
         </div>
       </div>
+
+      {rating === "sounds_like_me" && (
+        <p className="actions">
+          {sent.savedAsSample ? (
+            <span role="status" className="note">
+              Saved as a writing sample.
+            </span>
+          ) : (
+            <button type="button" onClick={() => void saveSample()}>
+              Save as a sample
+            </button>
+          )}
+        </p>
+      )}
 
       {savedNotice && (
         <p role="status" className="note trial-saved">

@@ -29,6 +29,8 @@ export type SentRecord = {
   activeSeconds: number;
   rating: Rating | null;
   reasons: Reason[];
+  /** Whether it was saved as a writing sample. */
+  savedAsSample: boolean;
 };
 
 export type TrialMessageRow = {
@@ -55,11 +57,11 @@ export type TrialSummary = {
   messages: TrialMessageRow[];
 };
 
-/** Approximate USD cost per 1M tokens [input, output] for estimating trial spend. */
-const MODEL_RATES_PER_MILLION: Record<string, readonly [number, number]> = {
-  "claude-opus-5-6": [15, 75],
-  "claude-sonnet-4-6": [3, 15],
-  "claude-haiku-4-5": [0.8, 4],
+/** Approximate USD cost per 1M tokens [input, output, input read from the cache]. Update these if the prices change. */
+const MODEL_RATES_PER_MILLION: Record<string, readonly [number, number, number?]> = {
+  "claude-opus-5-6": [4, 20, 0.2],
+  "claude-sonnet-4-6": [3, 15, 0.3],
+  "claude-haiku-4-5": [1, 5, 0.1],
   "gpt-5": [1.25, 10],
   "gpt-4.1": [2, 8],
   "gpt-4.1-mini": [0.4, 1.6],
@@ -67,11 +69,11 @@ const MODEL_RATES_PER_MILLION: Record<string, readonly [number, number]> = {
   "gemini-2.5-flash": [0.15, 0.6],
   "gemini-2.5-flash-lite": [0.075, 0.3],
 };
-const FALLBACK_RATE: readonly [number, number] = [3, 15];
+const FALLBACK_RATE: readonly [number, number, number?] = [3, 15];
 
-export function estimateCostUsd(model: string, inputTokens: number, outputTokens: number): number {
-  const [inRate, outRate] = MODEL_RATES_PER_MILLION[model] ?? FALLBACK_RATE;
-  return (Math.max(0, inputTokens) * inRate + Math.max(0, outputTokens) * outRate) / 1_000_000;
+export function estimateCostUsd(model: string, inputTokens: number, outputTokens: number, cachedTokens = 0): number {
+  const [inRate, outRate, cachedRate = inRate] = MODEL_RATES_PER_MILLION[model] ?? FALLBACK_RATE;
+  return (Math.max(0, inputTokens) * inRate + Math.max(0, outputTokens) * outRate + Math.max(0, cachedTokens) * cachedRate) / 1_000_000;
 }
 
 /** Exact median of `secondsList` converted to minutes, rounded to 1 decimal place. */

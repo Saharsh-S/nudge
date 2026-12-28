@@ -2,9 +2,10 @@
 export type NextStep =
   | { step: "samples"; missing: number }
   | { step: "choose" | "write" | "drafting"; name: string }
-  | { step: "welcome" | "connect" | "learn" | "learning" | "finding" | "review" | "about" | "ready" };
+  | { step: "follow_up"; name: string; count: number }
+  | { step: "welcome" | "connect" | "learn" | "learning" | "finding" | "review" | "about" | "edits" | "ready" };
 
-export type Tab = "person" | "tracker" | "samples" | "about" | "voice" | "trial" | "agent";
+export type Tab = "today" | "person" | "tracker" | "results" | "samples" | "about" | "voice" | "trial" | "agent";
 
 /** Where in the panel each step happens. */
 export const STEP_TABS: Record<NextStep["step"], Tab> = {
@@ -19,5 +20,7 @@ export const STEP_TABS: Record<NextStep["step"], Tab> = {
   choose: "person",
   write: "person",
   drafting: "person",
-  ready: "person",
+  follow_up: "today",
+  edits: "voice",
+  ready: "today",
 };

@@ -1,9 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import { waitingForDraft } from "./drafts.ts";
+import { listDue } from "./followUps.ts";
 import { waitingForChoice } from "./prospects.ts";
 import { readSamples, readState } from "./profile.ts";
 import { MIN_SAMPLES } from "./profileTypes.ts";
 import type { NextStep } from "./nextStepTypes.ts";
+import { editsWaiting } from "./rules.ts";
 import { privacyAccepted, readAboutMe } from "./routes/samples.ts";
 
 /** Things that aren't in the database but change what the user should do next. */
@@ -35,5 +37,8 @@ export function nextStep(db: DatabaseSync, activity: Activity): NextStep {
   // Asked before writing, because a message has to say who it's from.
   if (!readAboutMe(db)) return { step: "about" };
   const unwritten = waitingForDraft(db);
-  return unwritten === null ? { step: "ready" } : { step: "write", name: unwritten };
+  if (unwritten !== null) return { step: "write", name: unwritten };
+  const due = listDue(db).filter(({ suggest }) => suggest === "follow_up");
+  if (due[0]) return { step: "follow_up", name: due[0].name, count: due.length };
+  return { step: editsWaiting(db) ? "edits" : "ready" };
 }

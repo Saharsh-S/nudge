@@ -20,8 +20,8 @@
 ## Done when
 - [ ] Every finding opens to a page containing the quote
 - [ ] A common name does not mix two people together
-- [ ] No findings are used before you approve them
-- [ ] Finding nothing is reported plainly
+- [x] No findings are used before you approve them
+- [x] Finding nothing is reported plainly
 
 ## Try it
 1. Try someone who has given a public talk.

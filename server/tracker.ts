@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Channel } from "./channels.ts";
 import { transaction } from "./db.ts";
+import type { DraftKind } from "./draftTypes.ts";
+import { readFollowUp, readNotes, readOutreach } from "./followUps.ts";
 import { readProspect } from "./prospects.ts";
 import {
   type DuplicateMatch,
@@ -26,16 +28,20 @@ function containsWholePhrase(haystack: string, phrase: string): boolean {
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?:$|[^\\p{L}\\p{N}])`, "iu").test(haystack);
 }
 
-/** Derives a prospect's current stage from their saved events (newest first). */
-export function deriveStage(events: readonly { kind: EventKind }[]): Stage {
-  return events[0]?.kind ?? "drafting";
+/**
+ * Derives a prospect's current stage from their saved events (newest first).
+ * Answering a reply or saying thanks doesn't move someone back to Sent.
+ */
+export function deriveStage(events: readonly { kind: EventKind; draftKind: DraftKind }[]): Stage {
+  const moved = events.find(({ kind, draftKind }) => kind !== "sent" || (draftKind !== "reply" && draftKind !== "thank_you"));
+  return (moved ?? events[0])?.kind ?? "drafting";
 }
 
 /** Reads all saved outreach events for one prospect, newest first. */
 export function readProspectEvents(db: DatabaseSync, prospectId: number): TrackerEvent[] {
   const rows = db
     .prepare(
-      `SELECT id, prospect_id AS prospectId, draft_id AS draftId, kind, channel, note,
+      `SELECT id, prospect_id AS prospectId, draft_id AS draftId, kind, draft_kind AS draftKind, channel, note,
               created_at AS createdAt, final_subject AS finalSubject, final_body AS finalBody
        FROM events
        WHERE prospect_id = ?
@@ -46,6 +52,7 @@ export function readProspectEvents(db: DatabaseSync, prospectId: number): Tracke
     prospectId: number;
     draftId: number | null;
     kind: EventKind;
+    draftKind: DraftKind;
     channel: Channel;
     note: string;
     createdAt: string;
@@ -81,6 +88,7 @@ function buildTrackerRows(db: DatabaseSync): TrackerRow[] {
     `SELECT channel, updated_at AS updatedAt FROM drafts WHERE prospect_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1`,
   );
 
+  const newest = new Map<number, string>();
   const rows: TrackerRow[] = prospects.map((p) => {
     const id = Number(p.id);
     const events = readProspectEvents(db, id);
@@ -88,7 +96,8 @@ function buildTrackerRows(db: DatabaseSync): TrackerRow[] {
     const latestDraft = latestDraftStmt.get(id) as { channel: Channel; updatedAt: string } | undefined;
     const stage = deriveStage(events);
     const channel: Channel | null = latestEvent?.channel ?? latestDraft?.channel ?? null;
-    const lastContactAt = latestEvent?.createdAt ?? latestDraft?.updatedAt ?? p.createdAt ?? null;
+    // Only for the order of the list. Saving or drafting isn't contact.
+    newest.set(id, latestEvent?.createdAt ?? latestDraft?.updatedAt ?? p.createdAt);
     return {
       id,
       name: p.name,
@@ -96,7 +105,7 @@ function buildTrackerRows(db: DatabaseSync): TrackerRow[] {
       company: p.company,
       email: p.email,
       channel,
-      lastContactAt,
+      lastContactAt: latestEvent?.createdAt ?? null,
       stage,
       doNotContact: p.doNotContact === 1,
       latestEventId: latestEvent?.id ?? null,
@@ -106,7 +115,7 @@ function buildTrackerRows(db: DatabaseSync): TrackerRow[] {
   });
 
   return rows.sort((a, b) => {
-    const cmp = (b.lastContactAt ?? "").localeCompare(a.lastContactAt ?? "");
+    const cmp = newest.get(b.id)!.localeCompare(newest.get(a.id)!);
     return cmp !== 0 ? cmp : b.id - a.id;
   });
 }
@@ -209,6 +218,9 @@ export function readTrackerDetail(db: DatabaseSync, prospectId: number): Tracker
     channel,
     lastContactAt,
     events,
+    followUp: readFollowUp(db, prospectId),
+    notes: readNotes(db, prospectId),
+    outreach: readOutreach(db, prospectId),
     duplicates,
   };
 }
@@ -251,6 +263,7 @@ export function recordStageEvent(
       prospectId,
       draftId: null,
       kind,
+      draftKind: "first",
       channel: resolvedChannel,
       note: cleanNote,
       createdAt: stamp,

@@ -5,6 +5,7 @@ import { CHANNELS, type Channel } from "../channels.ts";
 import type { AvoidRule } from "../draftChecks.ts";
 import { readNoteLimit } from "../drafts.ts";
 import { readState, removeStaleEvidence } from "../profile.ts";
+import { avoidRules } from "../rules.ts";
 import { isUsed } from "../profileTypes.ts";
 
 export type Sample = { id: number; channel: Channel; text: string };
@@ -16,7 +17,7 @@ export type Setup = {
   /** Whether a voice profile has been approved. */
   voiceReady: boolean;
   noteLimit: number;
-  /** Active "Things to avoid" traits from the approved voice profile. */
+  /** "Things to avoid" in use, from the approved voice profile and from rules. */
   avoid: AvoidRule[];
 };
 
@@ -55,7 +56,8 @@ export function samplesRoutes(db: DatabaseSync, connected: () => boolean) {
     const active = readState(db).active;
     const avoid: AvoidRule[] = (active?.traits ?? [])
       .filter((trait) => trait.section === "avoid" && isUsed(trait))
-      .map(({ channel, text }) => ({ channel, text }));
+      .map(({ channel, text }) => ({ channel, text }))
+      .concat(avoidRules(db));
     const setup: Setup = {
       samples: db.prepare("SELECT id, channel, text FROM samples ORDER BY id DESC").all() as Sample[],
       aboutMe: readAboutMe(db),

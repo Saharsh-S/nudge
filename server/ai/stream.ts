@@ -1,5 +1,5 @@
 import { asAiClients, type AiClient } from "./client.ts";
-import { EFFORT, REFUSAL_FALLBACK, type Task } from "./config.ts";
+import { effortFor, refusalFallback, type Task } from "./config.ts";
 import { CUT_OFF, noCredentials, REFUSED } from "./errors.ts";
 import type { AiEvent } from "./events.ts";
 import { logFailure, logReply } from "./log.ts";
@@ -115,8 +115,8 @@ export async function* streamText(client: AiClient, { task, system, prompt, sign
       {
         model,
         max_tokens: 16000,
-        output_config: { effort: EFFORT[task] },
-        ...REFUSAL_FALLBACK,
+        output_config: effortFor(model, task),
+        ...refusalFallback(model),
         ...(system && { system }),
         messages: [{ role: "user", content: prompt }],
       },

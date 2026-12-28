@@ -415,7 +415,7 @@ async function run() {
   check("the subject copies on its own", copied === "Your school streets");
   await reopen();
   await click("LinkedIn note");
-  await says(panel, "about five of these a month");
+  await says(panel, "notes this month");
   await click("Write it");
   await says(panel, "of 200 characters");
   await js(panel, `document.querySelector(".drafting").scrollIntoView()`);

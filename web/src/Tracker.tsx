@@ -11,7 +11,12 @@ import {
   type TrackerEvent,
   type TrackerRow,
 } from "../../server/trackerTypes.ts";
+import { type DraftKind, KIND_LABELS } from "../../server/draftTypes.ts";
+import { type FollowUpList, type FollowUpSettings, localDate } from "../../server/followUpTypes.ts";
+import type { Tab } from "../../server/nextStepTypes.ts";
+import type { Setup } from "../../server/routes/samples.ts";
 import { api } from "./api.ts";
+import { Conversation, DueList, type Move } from "./FollowUps.tsx";
 
 function formatShortDate(iso: string | null): string {
   if (!iso) return "—";
@@ -38,11 +43,17 @@ function channelName(channel: Channel | null): string {
 
 export function Tracker({
   active,
+  setup,
+  onConnected,
+  onOpenTab,
   selectedId,
   onSelectId,
   onOpenPerson,
 }: {
   active: boolean;
+  setup: Setup;
+  onConnected: () => Promise<void>;
+  onOpenTab: (tab: Tab) => void;
   selectedId: number | null;
   onSelectId: (id: number | null) => void;
   onOpenPerson: (id: number) => void;
@@ -54,13 +65,23 @@ export function Tracker({
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   const [rowNote, setRowNote] = useState("");
   const [detailNote, setDetailNote] = useState("");
+  /** The day a stage change happened, or "" for today. */
+  const [detailDate, setDetailDate] = useState("");
+  const [followUps, setFollowUps] = useState<FollowUpList | null>(null);
+  /** Who to start writing to as soon as their page opens. */
+  const [compose, setCompose] = useState<{ id: number; kind: DraftKind | null } | null>(null);
   const [undoBanner, setUndoBanner] = useState<{ eventId: number; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const loadList = useCallback(async () => {
     try {
-      setRows(await api<TrackerRow[]>("GET", "/api/tracker"));
+      const [nextRows, nextFollowUps] = await Promise.all([
+        api<TrackerRow[]>("GET", "/api/tracker"),
+        api<FollowUpList>("GET", "/api/follow-ups"),
+      ]);
+      setRows(nextRows);
+      setFollowUps(nextFollowUps);
       setError("");
     } catch (cause) {
       setError((cause as Error).message);
@@ -83,6 +104,12 @@ export function Tracker({
     if (selectedId !== null) void loadDetail(selectedId);
   }, [active, selectedId, loadList, loadDetail]);
 
+  // A note or date typed for one person must not end up on the next.
+  useEffect(() => {
+    setDetailNote("");
+    setDetailDate("");
+  }, [selectedId]);
+
   const stageCounts = useMemo(() => {
     const counts: Record<string, number> = { all: rows.length };
     for (const s of STAGES) counts[s] = 0;
@@ -102,14 +129,14 @@ export function Tracker({
     });
   }, [rows, query, stageFilter]);
 
-  async function recordStage(prospectId: number, prospectName: string, kind: EventKind, note: string) {
+  async function recordStage(prospectId: number, prospectName: string, kind: EventKind, note: string, date = "") {
     setBusy(true);
     setError("");
     try {
       const result = await api<{ event: TrackerEvent; detail: TrackerDetail }>(
         "POST",
         `/api/tracker/${prospectId}/events`,
-        { kind, note },
+        { kind, note, ...(date && { date }) },
       );
       setUndoBanner({
         eventId: result.event.id,
@@ -118,6 +145,7 @@ export function Tracker({
       if (selectedId === prospectId) {
         setDetail(result.detail);
         setDetailNote("");
+        setDetailDate("");
       } else {
         setRowNote("");
         setExpandedRow(null);
@@ -131,6 +159,8 @@ export function Tracker({
   }
 
   async function undoEvent(eventId: number) {
+    const attached = detail?.notes.some((note) => note.eventId === eventId);
+    if (attached && !window.confirm("This also removes the text you saved with it. Undo it?")) return;
     setBusy(true);
     setError("");
     try {
@@ -144,6 +174,32 @@ export function Tracker({
       setError((cause as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function move(id: number, change: Move) {
+    setBusy(true);
+    setError("");
+    try {
+      const updated =
+        typeof change === "string"
+          ? await api<TrackerDetail>("POST", `/api/follow-ups/${id}/${change}`)
+          : await api<TrackerDetail>("POST", `/api/follow-ups/${id}/snooze`, { until: change.snooze });
+      if (selectedId === id) setDetail(updated);
+      await loadList();
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveSettings(settings: FollowUpSettings) {
+    setError("");
+    try {
+      setFollowUps(await api<FollowUpList>("PUT", "/api/follow-ups/settings", settings));
+    } catch (cause) {
+      setError((cause as Error).message);
     }
   }
 
@@ -173,6 +229,7 @@ export function Tracker({
             onClick={() => {
               onSelectId(null);
               setDetail(null);
+              setCompose(null);
             }}
           >
             ← All contacts
@@ -246,6 +303,23 @@ export function Tracker({
           </p>
         </div>
 
+        <Conversation
+          key={detail.id}
+          detail={detail}
+          setup={setup}
+          busy={busy}
+          compose={compose?.id === detail.id ? compose.kind : null}
+          onMove={(id, change) => void move(id, change)}
+          onClose={(id, name) => void recordStage(id, name, "closed", "")}
+          onDetail={setDetail}
+          onChanged={() => {
+            void loadList();
+            void loadDetail(detail.id);
+          }}
+          onConnected={onConnected}
+          onOpenTab={onOpenTab}
+        />
+
         <div className="card">
           <strong>Update stage</strong>
           <p className="note">Every change is dated and can be undone anytime.</p>
@@ -257,6 +331,15 @@ export function Tracker({
             value={detailNote}
             onChange={(event) => setDetailNote(event.target.value)}
           />
+          <label className="date-row note">
+            When it happened
+            <input
+              type="date"
+              max={localDate(new Date())}
+              value={detailDate || localDate(new Date())}
+              onChange={(event) => setDetailDate(event.target.value)}
+            />
+          </label>
           <div className="quick" role="group" aria-label="One-click stage updates">
             {EVENT_KINDS.map((kind) => (
               <button
@@ -264,7 +347,7 @@ export function Tracker({
                 type="button"
                 aria-pressed={detail.stage === kind}
                 disabled={busy}
-                onClick={() => void recordStage(detail.id, detail.name, kind, detailNote)}
+                onClick={() => void recordStage(detail.id, detail.name, kind, detailNote, detailDate)}
               >
                 {STAGE_LABELS[kind]}
               </button>
@@ -282,7 +365,10 @@ export function Tracker({
                 <div className="data-head">
                   <div>
                     <span className={`stage-badge stage-${ev.kind}`}>{STAGE_LABELS[ev.kind]}</span>{" "}
-                    <span className="note">{channelName(ev.channel)}</span>
+                    <span className="note">
+                      {ev.kind === "sent" && ev.draftKind !== "first" ? `${KIND_LABELS[ev.draftKind]} · ` : ""}
+                      {channelName(ev.channel)}
+                    </span>
                   </div>
                   <div className="timeline-right">
                     <span className="note">{formatDateTime(ev.createdAt)}</span>
@@ -309,7 +395,10 @@ export function Tracker({
           detail.drafts.map((draft) => (
             <div key={draft.id} className="card">
               <div className="data-head">
-                <strong>{channelName(draft.channel)}</strong>
+                <strong>
+                  {draft.kind === "first" ? "" : `${KIND_LABELS[draft.kind]} · `}
+                  {channelName(draft.channel)}
+                </strong>
                 <span className="note">{draft.sent ? `Sent ${formatShortDate(draft.sent.sentAt)}` : "Draft"}</span>
               </div>
               {draft.subject && <p className="note">Subject: {draft.subject}</p>}
@@ -351,6 +440,21 @@ export function Tracker({
             Undo
           </button>
         </div>
+      )}
+
+      {followUps && (
+        <DueList
+          due={followUps.due}
+          settings={followUps.settings}
+          busy={busy}
+          onOpen={(id, kind) => {
+            setCompose({ id, kind });
+            onSelectId(id);
+          }}
+          onMove={(id, change) => void move(id, change)}
+          onClose={(id, name) => void recordStage(id, name, "closed", "")}
+          onSettings={(settings) => void saveSettings(settings)}
+        />
       )}
 
       <input

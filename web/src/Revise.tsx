@@ -11,7 +11,8 @@ type Props = {
   onClearSelection: () => void;
   onTyping: (typing: boolean) => void;
   onChange: (change: Change) => void;
-  onDifferentReason: () => void;
+  /** Missing when the reason can't change. */
+  onDifferentReason?: () => void;
 };
 
 /** Asks for changes to the whole message, or only to the selected part. Also works while it's being written. */
@@ -76,7 +77,7 @@ export function Revise({ draft, writing, selection, input, onClearSelection, onT
               {label}
             </button>
           ))}
-          {!selection && (
+          {!selection && onDifferentReason && (
             <button type="button" onClick={onDifferentReason}>
               Different angle
             </button>

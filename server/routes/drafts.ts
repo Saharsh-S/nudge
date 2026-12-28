@@ -28,7 +28,10 @@ import {
   type Written,
 } from "../drafts.ts";
 import {
+  currentDraft,
+  DRAFT_KINDS,
   type DraftEvent,
+  type DraftKind,
   type DraftText,
   FINISH,
   MAX_BODY_LENGTH,
@@ -39,16 +42,21 @@ import {
   QUICK,
   splitDraft,
 } from "../draftTypes.ts";
+import { readNotes, readOutreach, whyNot } from "../followUps.ts";
 import { MAX_LINKEDIN_MONTHLY_LIMIT, MIN_LINKEDIN_MONTHLY_LIMIT } from "../handoff.ts";
+import type { Note } from "../followUpTypes.ts";
 import type { Activity } from "../nextStep.ts";
 import { hideOwnWords, ownSpans, ownSubject, partsAt, restoreOwnWords, type Span } from "../ownWords.ts";
 import { readSamples, readState } from "../profile.ts";
 import { readProspect } from "../prospects.ts";
+import type { Prospect } from "../prospectTypes.ts";
+import { rulesFor } from "../rules.ts";
 import { isDraftDoNotContact } from "../tracker.ts";
 import { privacyAccepted, readAboutMe } from "./samples.ts";
 
 const WriteRequest = z.object({
   channel: z.enum(CHANNELS),
+  kind: z.enum(DRAFT_KINDS).default("first"),
   instruction: z.string().trim().max(MAX_INSTRUCTION_LENGTH).default(""),
   /** Whether the user's own words must survive. */
   keep: z.boolean().default(true),
@@ -74,12 +82,29 @@ const LOST_WORDS: AiError = {
   message: "That version left out some of your own words, so I didn't use it. Retry usually fixes it.",
 };
 
+const chatText = (notes: Note[]) =>
+  notes.filter((note) => note.kind === "chat").map((note) => note.text).reverse().join("\n\n");
+
+/** What a message's claims are checked against, which depends on what it was allowed to use. */
+function factSources(prospect: Prospect, kind: DraftKind, notes: Note[]) {
+  if (kind === "thank_you") {
+    // The chat notes are the user's own words, so they count for both people.
+    return { person: { name: prospect.name, role: "", company: "" }, sourceText: "", userReasons: [chatText(notes)] };
+  }
+  const reply = kind === "reply" ? notes.filter((note) => note.kind === "reply").map((note) => note.text) : [];
+  return {
+    person: prospect,
+    sourceText: [prospect.sourceText, ...reply].join("\n\n"),
+    userReasons: prospect.angles.filter((angle) => angle.origin === "user").map((angle) => angle.point),
+  };
+}
+
 /** Turns Claude's reply into a message, or into what's wrong with it. */
 type Finish = (reply: string, stopped: boolean) => Omit<Written, "instruction" | "stopped"> | AiError | null;
 type Plan = { show: (reply: string) => DraftText; finish: Finish };
 
-/** For a new message or a rewrite of all of it. */
-function planWhole(channel: Brief["channel"], keep: string[], subject: string | null): Plan {
+/** For a new message or a rewrite of all of it. A set `subject` replaces Claude's, and `subjectOwn` says if the user typed it. */
+function planWhole(channel: Brief["channel"], keep: string[], subject: string | null, subjectOwn = false): Plan {
   const read = (reply: string) => {
     const text = splitDraft(channel, reply);
     return { ...restoreOwnWords(text.body, keep), subject: subject ?? text.subject };
@@ -97,7 +122,7 @@ function planWhole(channel: Brief["channel"], keep: string[], subject: string | 
       const full = [body.trimEnd(), ...missing].join("\n\n");
       const rest = { start: body.trimEnd().length, end: full.length };
       const parts = partsAt(full, missing.length > 0 ? [...spans, rest] : spans);
-      return { subject: line, body: full, kept: { subject: subject !== null, parts } };
+      return { subject: line, body: full, kept: { subject: subjectOwn, parts } };
     },
   };
 }
@@ -155,7 +180,7 @@ export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activi
       const result = plan.finish(reply, !finished);
       const stopped = !finished || unfinished;
       if (result && "type" in result) yield result;
-      else if (result && !saveWritten(db, prospectId, angleId, brief.channel, { ...result, instruction, stopped })) {
+      else if (result && !saveWritten(db, prospectId, angleId, brief.channel, { ...result, instruction, stopped }, brief.kind)) {
         yield { type: "error", code: "unknown", message: GONE };
       } else yield { type: "done" };
     } finally {
@@ -179,23 +204,39 @@ export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activi
     if (!active) return c.json({ error: "Approve your voice profile first, under Voice." }, 400);
     if (activity.drafting) return c.json({ error: "I'm still writing the last one. Give me a moment." }, 409);
 
-    const { channel, instruction, keep, selection } = body.data;
-    const draft = prospect.drafts.find((one) => one.channel === channel);
+    const { channel, kind, instruction, keep, selection } = body.data;
+    if (kind !== "first" && channel === "linkedin_note") {
+      return c.json({ error: "A connection note only works once. Use email or a LinkedIn message." }, 400);
+    }
+    const problem = whyNot(db, prospect.id, kind);
+    if (problem) return c.json({ error: problem }, 409);
+    const draft = currentDraft(prospect.drafts, channel, kind);
     const chosen = prospect.angles.find((angle) => angle.chosen);
     // A change keeps the reason the message was written for. Writing afresh uses the one picked now.
     const original = instruction && prospect.angles.find(({ id }) => id === draft?.angleId);
-    const angle = original || chosen || null;
-    if (!angle && !(draft && instruction)) return c.json({ error: "Pick a reason to reach out first." }, 400);
+    // Later messages go back to the reason the first one was written for.
+    const firstAngle = prospect.drafts.find((one) => one.kind === "first" && one.sent && one.angleId !== null)?.angleId;
+    const earlierReason = kind !== "first" && prospect.angles.find(({ id }) => id === firstAngle);
+    const angle = kind === "thank_you" ? null : original || earlierReason || chosen || null;
+    if (kind === "first" && !angle && !(draft && instruction)) return c.json({ error: "Pick a reason to reach out first." }, 400);
     if (selection && !(draft && instruction)) return c.json({ error: "Say how to change the selected part." }, 400);
 
-    let plan = planWhole(channel, [], null);
+    const outreach = kind === "first" ? [] : readOutreach(db, prospect.id);
+    const notes = kind === "first" ? [] : readNotes(db, prospect.id);
+    // An answer in the same email conversation keeps its subject.
+    const thread = outreach.findLast((one) => one.subject.trim() !== "")?.subject.trim() ?? "";
+    const subject =
+      channel === "email" && (kind === "follow_up" || kind === "reply") && thread
+        ? (/^re:/i.test(thread) ? thread : `Re: ${thread}`).slice(0, MAX_SUBJECT_LENGTH)
+        : null;
+    let plan = planWhole(channel, [], subject);
     let revise: Revision | null = null;
     /** Changing one part of a stopped message doesn't finish it. */
     let unfinished = false;
     // Something typed freely may need more facts. The quick buttons never do.
     const custom = instruction !== "" && instruction !== FINISH && !(instruction in QUICK);
     const wanted = instruction === FINISH ? "Finish the message." : (QUICK[instruction] ?? instruction);
-    const source = custom ? prospect.sourceText : "";
+    const source = custom && kind !== "thank_you" ? prospect.sourceText : "";
     if (draft) {
       const base = baseOf(draft);
       const own = ownSpans(draft.body, base);
@@ -217,7 +258,7 @@ export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activi
         if (keep && draft.body.trim() && !hidden.text.replace(/\[\[KEEP_\d+\]\]/g, "").trim()) {
           return c.json({ error: "This is all in your own words, so I left it alone. Untick “Keep what I typed” to let me change it." }, 422);
         }
-        plan = planWhole(channel, hidden.parts, keep && subjectOwn ? draft.subject : null);
+        plan = planWhole(channel, hidden.parts, keep && subjectOwn ? draft.subject : subject, keep && subjectOwn);
         revise = {
           draft: { subject: draft.subject, body: hidden.text },
           keep: hidden.parts,
@@ -233,11 +274,16 @@ export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activi
 
     const brief: Brief = {
       channel,
+      kind,
+      alreadySent: outreach,
+      theirReply: notes.find((note) => note.kind === "reply")?.text ?? "",
+      chat: chatText(notes),
       noteLimit: readNoteLimit(db),
       person: prospect,
       angle,
       aboutMe: readAboutMe(db),
       traits: active.traits,
+      rules: rulesFor(db, channel),
       samples: pickSamples(readSamples(db), channel),
       earlier: recentBodies(db, prospect.id),
       revise,
@@ -288,17 +334,18 @@ export function draftRoutes(db: DatabaseSync, claude: AiClient, activity: Activi
       return c.json({ type: "done", claims: [] });
     }
 
-    const userReasons = prospect.angles.filter((angle) => angle.origin === "user").map((angle) => angle.point);
+    const { person, sourceText, userReasons } = factSources(prospect, draft.kind, readNotes(db, prospect.id));
     const aboutMe = readAboutMe(db);
+    const alreadySent = draft.kind === "first" ? [] : readOutreach(db, prospect.id).map((sent) => sent.body);
     const reply = await checkFacts(
       claude,
-      { person: prospect, sourceText: prospect.sourceText, userReasons, aboutMe, draft: body.data },
+      { person, sourceText, userReasons, aboutMe, alreadySent, draft: body.data },
       c.req.raw.signal,
     );
     if (!reply) return c.body(null, 204);
     if ("type" in reply) return c.json(reply);
 
-    const personText = [prospect.name, prospect.role, prospect.company, prospect.sourceText].filter(Boolean).join("\n");
+    const personText = [person.name, person.role, person.company, sourceText].filter(Boolean).join("\n");
     const verified = verifyFactCheck(reply.claims, body.data, {
       personText,
       aboutMe,

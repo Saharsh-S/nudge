@@ -229,6 +229,17 @@ test("switching to Claude Sonnet, ChatGPT (OpenAI), and Gemini routes both strea
   assert.deepEqual(JSON.parse(claudeDraft.trim().split("\n").at(-1)!) as DraftEvent, { type: "done" });
   assert.equal(claudeSent.at(-1).model, "claude-sonnet-4-6");
 
+  // Older models only get the settings they accept.
+  const settings = async (model: string) => {
+    await call("PUT", "/agent", { provider: "claude", model });
+    await (await call("POST", "/prospects/1/drafts", { channel: "email" })).text();
+    await call("POST", "/prospects/find", { text: "Ana" });
+    return claudeSent.slice(-2).map((body) => [body.model, body.output_config?.effort, body.fallbacks]);
+  };
+  assert.deepEqual(await settings("claude-haiku-4-5"), [["claude-haiku-4-5", undefined, undefined], ["claude-haiku-4-5", undefined, undefined]]);
+  assert.deepEqual(await settings("claude-sonnet-4-6"), [["claude-sonnet-4-6", "low", undefined], ["claude-sonnet-4-6", "medium", undefined]]);
+  assert.deepEqual(await settings("claude-opus-5-6"), [["claude-opus-5-6", "low", "default"], ["claude-opus-5-6", "medium", "default"]]);
+
   // 2. ChatGPT (OpenAI GPT-5) streaming + structured fact check
   assert.equal((await call("PUT", "/agent", { provider: "openai", model: "gpt-5" })).status, 200);
   const openaiStream = await (await call("POST", "/prospects/1/drafts", { channel: "email" })).text();

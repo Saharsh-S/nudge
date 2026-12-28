@@ -3,6 +3,7 @@ import { transaction } from "./db.ts";
 import { readDrafts } from "./drafts.ts";
 import type { Angle, Person, Prospect, ProspectSummary } from "./prospectTypes.ts";
 import { containsQuote } from "./quotes.ts";
+import { readFindings, readResearch } from "./research.ts";
 
 export type FoundAngle = { point: string; why: string; quote: string; aboutMeQuote: string };
 export type Found = { person: Person; angles: FoundAngle[] };
@@ -53,7 +54,7 @@ export function saveFound(
     } else {
       const { changes } = db
         .prepare(
-          `UPDATE prospects SET source_text = ?, name = iif(name = '', ?, name),
+          `UPDATE prospects SET prep = 'ready', prep_problem = '', source_text = ?, name = iif(name = '', ?, name),
            role = iif(role = '', ?, role), company = iif(company = '', ?, company) WHERE id = ?`,
         )
         .run(source, person.name, person.role, person.company, id);
@@ -71,11 +72,11 @@ export function saveFound(
 export function readProspect(db: DatabaseSync, id: number): Prospect | null {
   const row = db
     .prepare(
-      `SELECT id, name, role, company, email, do_not_contact AS doNotContact,
+      `SELECT id, name, role, company, email, do_not_contact AS doNotContact, prep,
               source_text AS sourceText, source_url AS sourceUrl
        FROM prospects WHERE id = ?`,
     )
-    .get(id) as (Omit<Prospect, "angles" | "drafts" | "doNotContact"> & { doNotContact: number }) | undefined;
+    .get(id) as (Omit<Prospect, "angles" | "drafts" | "findings" | "research" | "doNotContact"> & { doNotContact: number }) | undefined;
   if (!row) return null;
   const angles = db
     .prepare("SELECT id, origin, point, why, quote, chosen FROM angles WHERE prospect_id = ? ORDER BY id")
@@ -85,6 +86,8 @@ export function readProspect(db: DatabaseSync, id: number): Prospect | null {
     doNotContact: row.doNotContact === 1,
     angles: angles.map((angle) => ({ ...angle, chosen: angle.chosen === 1 })),
     drafts: readDrafts(db, id),
+    findings: readFindings(db, id),
+    research: readResearch(db, id),
   };
 }
 
@@ -117,10 +120,14 @@ export function addOwnAngle(db: DatabaseSync, prospectId: number, point: string)
   return chooseAngle(db, prospectId, Number(lastInsertRowid));
 }
 
+/** Kept for the daily queue, so the blob doesn't ask about them straight away. */
+const isSavedForLater = (db: DatabaseSync, id: number): boolean =>
+  db.prepare("SELECT 1 FROM prospects WHERE id = ? AND saved_for_later = 1").get(id) !== undefined;
+
 /** The newest person, if they have suggestions the user hasn't picked from. */
 export function waitingForChoice(db: DatabaseSync): string | null {
   const [latest] = recentProspects(db);
-  if (!latest || latest.chosen || latest.doNotContact) return null;
+  if (!latest || latest.chosen || latest.doNotContact || isSavedForLater(db, latest.id)) return null;
   const any = db.prepare("SELECT 1 FROM angles WHERE prospect_id = ?").get(latest.id);
   return any ? latest.name : null;
 }

@@ -16,9 +16,9 @@
 - Predictions, or claims that one thing caused another
 
 ## Done when
-- [ ] Every total matches the tracker
-- [ ] Small groups never show a winner
-- [ ] A test with known data gives the expected numbers
+- [x] Every total matches the tracker
+- [x] Small groups never show a winner
+- [x] A test with known data gives the expected numbers
 
 ## Try it
 1. Compare last week's totals with your own count.

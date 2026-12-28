@@ -32,17 +32,27 @@ export function migrate(db: DatabaseSync, dir = MIGRATIONS_DIR): void {
   if (current > files.length) {
     throw new Error("This database was made by a newer version of the app.");
   }
-  for (let version = current + 1; version <= files.length; version++) {
-    const sql = fs.readFileSync(path.join(dir, files[version - 1]!), "utf8");
-    db.exec("BEGIN");
-    try {
-      db.exec(sql);
-      db.exec(`PRAGMA user_version = ${version}`);
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
+  if (current === files.length) return;
+  // Rebuilding a table drops the old one, which would delete everything that refers to it.
+  // This setting can't change inside a transaction, so it's off for all of them and checked before each is kept.
+  const enforced = Number(db.prepare("PRAGMA foreign_keys").get()!.foreign_keys);
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
+    for (let version = current + 1; version <= files.length; version++) {
+      const sql = fs.readFileSync(path.join(dir, files[version - 1]!), "utf8");
+      db.exec("BEGIN");
+      try {
+        db.exec(sql);
+        if (db.prepare("PRAGMA foreign_key_check").get()) throw new Error(`Update ${version} would break saved data.`);
+        db.exec(`PRAGMA user_version = ${version}`);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     }
+  } finally {
+    db.exec(`PRAGMA foreign_keys = ${enforced}`);
   }
 }
 

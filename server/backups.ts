@@ -5,8 +5,11 @@ import type { AppLogger } from "./appLog.ts";
 import { readAgentSelection } from "./ai/client.ts";
 import { type ManagedDatabase, openDatabase, schemaVersion } from "./db.ts";
 import { readState } from "./profile.ts";
+import { readNotes } from "./followUps.ts";
 import { readProspect, recentProspects } from "./prospects.ts";
 import { readAboutMe } from "./routes/samples.ts";
+import { readRules } from "./rules.ts";
+import { readProspectEvents } from "./tracker.ts";
 import { readTrialSummary } from "./trial.ts";
 
 export const MAX_BACKUPS = 14;
@@ -193,7 +196,8 @@ export function exportAllData(db: DatabaseSync, { logger }: { logger?: AppLogger
   const allProspectIds = db.prepare("SELECT id FROM prospects ORDER BY id").all() as { id: number }[];
   const prospects = allProspectIds
     .map(({ id }) => readProspect(db, id))
-    .filter((p): p is NonNullable<typeof p> => p !== null);
+    .filter((p): p is NonNullable<typeof p> => p !== null)
+    .map((p) => ({ ...p, events: readProspectEvents(db, p.id), notes: readNotes(db, p.id) }));
   const recent = recentProspects(db);
   const trial = readTrialSummary(db);
   const agent = readAgentSelection(db);
@@ -206,6 +210,7 @@ export function exportAllData(db: DatabaseSync, { logger }: { logger?: AppLogger
     aboutMe: readAboutMe(db),
     samples,
     profile: profileState,
+    rules: readRules(db),
     prospects,
     recentCount: recent.length,
     trial,

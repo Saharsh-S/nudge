@@ -5,6 +5,15 @@ import type { HandoffVia } from "./handoff.ts";
 import type { Kept } from "./ownWords.ts";
 import type { SentRecord } from "./trialTypes.ts";
 
+export const DRAFT_KINDS = ["first", "follow_up", "reply", "thank_you"] as const;
+export type DraftKind = (typeof DRAFT_KINDS)[number];
+export const KIND_LABELS: Record<DraftKind, string> = {
+  first: "First message",
+  follow_up: "Follow-up",
+  reply: "Reply",
+  thank_you: "Thank-you note",
+};
+
 export type DraftText = { subject: string; body: string };
 export type Version = DraftText & {
   id: number;
@@ -17,6 +26,7 @@ export type Version = DraftText & {
 export type Draft = DraftText & {
   id: number;
   channel: Channel;
+  kind: DraftKind;
   /** The reason it was written from, if that's still saved. */
   angleId: number | null;
   /** The version the current text came from. */
@@ -29,6 +39,13 @@ export type Draft = DraftText & {
   handedOffAt: string | null;
   handedOffVia: HandoffVia | "";
 };
+/**
+ * The message being worked on. A first message stays the same one after it's sent, but sending
+ * any other kind finishes it, so the next one starts fresh. Drafts come newest first.
+ */
+export const currentDraft = (drafts: Draft[], channel: Channel, kind: DraftKind): Draft | undefined =>
+  drafts.find((one) => one.channel === channel && one.kind === kind && (kind === "first" || !one.sent));
+
 /** Sent while writing: the whole text so far each time. */
 export type DraftEvent = ({ type: "draft" } & DraftText) | { type: "done" } | AiError;
 

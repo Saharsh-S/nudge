@@ -53,7 +53,13 @@ Add each table in the spec that first needs it.
 | `drafts` | prospect, angle, channel, kind, current text, final text, active seconds | 08 |
 | `draft_versions` | every version, who made it, and the instruction used | 09 |
 | `events` | sent, replied, booked, met, declined, closed | 11 |
-| `rules` | proposed, active or rejected style rules | 17 |
+| `notes` | replies the user pasted, and what they typed about a chat | 15 |
+| `follow_up_actions` | follow-ups snoozed or skipped | 15 |
+| `queue_marks` | people put off for today, or taken off the list | 16 |
+| `rules` | proposed, active, turned-off or rejected style rules | 17 |
+| `rule_examples` | the edits behind each rule | 17 |
+| `findings` | link, date and quote from the web, and whether the user approved it | 19 |
+| `research_runs` | searches used and estimated cost for each person | 19 |
 
 Channels: `email`, `linkedin_note`, `linkedin_message`.
 Draft kinds: `first`, `follow_up`, `reply`, `thank_you`.
@@ -76,6 +82,7 @@ Draft kinds: `first`, `follow_up`, `reply`, `thank_you`.
 - The agent reads the clipboard only when the user presses the shortcut or "Use what I copied". It never watches the clipboard, reads the screen, or types or clicks in other apps.
 - The server listens only on `127.0.0.1` and rejects unexpected `Host` and `Origin` headers, so other websites can't use it.
 - Drafting sends the relevant samples, About me and prospect text to the Claude API. Claude Opus 5.6 requires 30-day data retention. The app says this before the first sample is saved.
+- "Find more" sends only the person's name, role and company, and Claude searches the public web with them. Findings are checked against the opened page and used only after approval.
 - Everything can be exported and deleted.
 
 ## LinkedIn limits

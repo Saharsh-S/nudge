@@ -7,9 +7,12 @@ import {
   type TextHighlight,
 } from "../../server/draftChecks.ts";
 import {
+  currentDraft,
   type Draft,
   type DraftEvent,
+  type DraftKind,
   type DraftText,
+  KIND_LABELS,
   MAX_BODY_LENGTH,
   MAX_NOTE_LIMIT,
   MAX_SUBJECT_LENGTH,
@@ -33,14 +36,12 @@ import { createAutosave, type SaveState } from "./autosave.ts";
 import { Blob } from "./Blob.tsx";
 import { ConnectClaude } from "./ConnectClaude.tsx";
 import { DraftChecks, type FactCheckState } from "./DraftChecks.tsx";
+import { COPY_KEYS, SENT_KEYS, STOP_KEYS } from "./keys.ts";
 import { type Change, History, Revise } from "./Revise.tsx";
 import { SentFeedback } from "./SentFeedback.tsx";
 import { streamEvents } from "./streamEvents.ts";
 import { useActiveTime } from "./useActiveTime.ts";
 
-const MAC = navigator.userAgent.includes("Mac");
-const COPY_KEYS = MAC ? "Cmd+Return" : "Ctrl+Enter";
-const STOP_KEYS = MAC ? "Cmd+." : "Ctrl+.";
 const SAVE_WORDS: Record<SaveState, string> = { saved: "Saved", saving: "Saving…", failed: "Not saved yet" };
 
 type Props = {
@@ -53,8 +54,19 @@ type Props = {
   /** There is something here that a new person shouldn't interrupt. */
   onBusy: (busy: boolean) => void;
   onEmailSaved: (email: string) => void;
-  onDifferentReason: () => void;
+  onDifferentReason?: () => void;
+  /** Anything but a first message is written from the Tracker. */
+  kind?: DraftKind;
+  /** What this person already got, so a follow-up can be compared with it. */
+  alreadySent?: DraftText[];
+  startChannel?: Channel;
+  onSent?: () => void;
+  /** Shown in the daily queue, where the next key press should do something useful. */
+  inQueue?: boolean;
+  /** Starts writing straight away, because the user just picked the reason. */
+  autoStart?: boolean;
 };
+const NO_MESSAGES: DraftText[] = [];
 /** What to ask for. No `instruction` means write it afresh. */
 type Request = Partial<Change> & { selection?: Selection };
 
@@ -68,9 +80,19 @@ export function Drafting({
   onBusy,
   onEmailSaved,
   onDifferentReason,
+  kind = "first",
+  alreadySent = NO_MESSAGES,
+  startChannel = "email",
+  onSent,
+  inQueue = false,
+  autoStart = false,
 }: Props) {
   const [drafts, setDrafts] = useState(prospect.drafts);
-  const [channel, setChannel] = useState<Channel>(prospect.drafts[0]?.channel ?? "email");
+  const [channel, setChannel] = useState<Channel>(
+    () => prospect.drafts.find((one) => currentDraft([one], one.channel, kind))?.channel ?? startChannel,
+  );
+  /** A later message stays on screen after it's sent, until this closes. */
+  const [sentHere, setSentHere] = useState<number | null>(null);
   const [live, setLive] = useState<DraftText | null>(null);
   const [saved, setSaved] = useState<SaveState>("saved");
   const [message, setMessage] = useState("");
@@ -99,7 +121,9 @@ export function Drafting({
   const [autosave] = useState(() =>
     createAutosave<Draft>(({ id, subject, body }) => api("PUT", `/api/drafts/${id}`, { subject, body }), setSaved),
   );
-  const draft = drafts.find((one) => one.channel === channel);
+  const draft =
+    drafts.find((one) => one.id === sentHere && one.channel === channel) ?? currentDraft(drafts, channel, kind);
+  const finished = kind !== "first" && draft?.sent != null;
   const base = draft?.versions.find(({ id }) => id === draft.versionId);
   const edited = draft !== undefined && (draft.subject !== base?.subject || draft.body !== base.body);
   const takeActiveSeconds = useActiveTime(section, draft?.id);
@@ -158,6 +182,8 @@ export function Drafting({
           one.id === draft.id ? { ...one, sent, handedOffAt: null, handedOffVia: "" } : one,
         ),
       );
+      setSentHere(draft.id);
+      onSent?.();
       setAskUsual(usualMinutes === null);
       setConfirmDiscard(false);
       setFallbackGmailUrl("");
@@ -292,7 +318,9 @@ export function Drafting({
     },
     [autosave, stop],
   );
-  useEffect(() => onBusy(writing || asking), [writing, asking]);
+  useEffect(() => {
+    onBusy(writing || asking);
+  }, [writing, asking]);
 
   const checkFactsNow = useCallback(
     async (draftId: number, snapshot: DraftText) => {
@@ -412,7 +440,7 @@ export function Drafting({
     try {
       await autosave.flush();
       const url = `/api/prospects/${prospect.id}/drafts`;
-      for await (const event of streamEvents<DraftEvent>(url, { channel, ...request }, new AbortController().signal)) {
+      for await (const event of streamEvents<DraftEvent>(url, { channel, kind, ...request }, new AbortController().signal)) {
         if (event.type === "draft") {
           setLive(event);
           // Asked to stop before the writing had started.
@@ -466,11 +494,19 @@ export function Drafting({
   );
 
   const body = live ? "" : (draft?.body ?? "");
+  const canMarkSent = useRef(false);
+  canMarkSent.current = body.trim() !== "" && !draft?.sent && !markingSent && !prospect.doNotContact;
+  const markSentNow = useRef(markSent);
+  markSentNow.current = markSent;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // Other tabs stay loaded but hidden.
       if (!(event.metaKey || event.ctrlKey) || !section.current?.offsetParent) return;
-      if (event.key === "Enter" && body.trim()) void copy(body, "Message");
+      if (event.key === "Enter" && event.shiftKey) {
+        // Held down or pressed twice, it must still count once.
+        if (event.repeat || !canMarkSent.current) return;
+        void markSentNow.current();
+      } else if (event.key === "Enter" && body.trim()) void copy(body, "Message");
       else if (event.key === "." && writing) stop();
       else return;
       event.preventDefault();
@@ -478,6 +514,13 @@ export function Drafting({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [body, copy, writing, stop]);
+
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted.current || draft || offline || !setup.voiceReady) return;
+    autoStarted.current = true;
+    void write();
+  });
 
   const started = live !== null && (live.subject !== "" || live.body !== "");
   // Keeps the message in view as it grows, until the user scrolls themselves.
@@ -492,7 +535,7 @@ export function Drafting({
   }, [live, draft?.id]);
 
   const shown = live ?? draft;
-  const outdated = draft && angleId !== undefined && draft.angleId !== angleId;
+  const outdated = kind === "first" && draft && angleId !== undefined && draft.angleId !== angleId;
   const instantIssues =
     draft && !writing
       ? runInstantChecks({
@@ -501,6 +544,8 @@ export function Drafting({
           noteLimit: setup.noteLimit,
           personName: prospect.name,
           avoid: setup.avoid ?? [],
+          kind,
+          alreadySent,
         })
       : [];
   const currentFacts: FactCheckState =
@@ -516,9 +561,9 @@ export function Drafting({
 
   return (
     <section ref={section} className="drafting">
-      <h3>Your message</h3>
+      <h3>{kind === "first" ? "Your message" : KIND_LABELS[kind]}</h3>
       <div className="channels" role="group" aria-label="Where you'll send it">
-        {CHANNELS.map((one) => (
+        {CHANNELS.filter((one) => kind === "first" || one !== "linkedin_note").map((one) => (
           <button key={one} type="button" aria-pressed={one === channel} disabled={live !== null} onClick={() => open(one)}>
             {one === "linkedin_note" ? "LinkedIn note" : CHANNEL_LABELS[one]}
           </button>
@@ -553,7 +598,7 @@ export function Drafting({
         </p>
       )}
       {shown && (!live || started) && (
-        <div className={draft && !writing ? "draft-layout" : undefined}>
+        <div className={draft && !writing && !finished ? "draft-layout" : undefined}>
           <div className="draft">
             {channel === "email" && (
               <>
@@ -588,7 +633,7 @@ export function Drafting({
             )}
             <textarea
               ref={bodyInput}
-              id="draft-body"
+              id={inQueue ? "draft-body-queue" : kind === "first" ? "draft-body" : `draft-body-${kind}`}
               aria-label="Message"
               rows={channel === "linkedin_note" ? 4 : 8}
               value={shown.body}
@@ -601,7 +646,7 @@ export function Drafting({
               }}
             />
           </div>
-          {draft && !writing && draft.body.trim() !== "" && (
+          {draft && !writing && !finished && draft.body.trim() !== "" && (
             <DraftChecks
               issues={instantIssues}
               facts={currentFacts}
@@ -642,7 +687,7 @@ export function Drafting({
               )}
             </div>
           )}
-          {!offline && !prospect.doNotContact && (
+          {!offline && !prospect.doNotContact && !finished && (
             <Revise
               draft={draft}
               writing={writing}
@@ -709,7 +754,7 @@ export function Drafting({
                 {markingSent ? "Saving…" : draft.sent ? "Update sent copy" : "Mark as sent"}
               </button>
             )}
-            {angleId !== undefined && !outdated && (
+            {(angleId !== undefined || kind !== "first") && !outdated && !finished && (
               <button type="button" className="quiet" disabled={offline} onClick={() => void write()}>
                 Write again
               </button>
@@ -717,6 +762,12 @@ export function Drafting({
           </div>
           <p className="note keys">
             <kbd>{COPY_KEYS}</kbd> copies it{agent && " and hides me, so you can paste"}
+            {!draft.sent && (
+              <>
+                {" · "}
+                <kbd>{SENT_KEYS}</kbd> marks it as sent
+              </>
+            )}
           </p>
           {draft.handedOffAt && (
             <div className="card handoff-prompt" role="region" aria-label="Confirm whether you sent this message">
@@ -792,7 +843,7 @@ export function Drafting({
               </button>
             </p>
           )}
-          <button type="button" className="primary" onClick={() => void write()}>
+          <button type="button" className="primary" autoFocus={inQueue} onClick={() => void write()}>
             Write it
           </button>
         </>

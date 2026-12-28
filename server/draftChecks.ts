@@ -1,6 +1,6 @@
 // Shared by the server and the screen, so nothing here may use Node or the database.
 import type { Channel } from "./channels.ts";
-import type { DraftText } from "./draftTypes.ts";
+import type { DraftKind, DraftText } from "./draftTypes.ts";
 import { containsQuote } from "./quotes.ts";
 
 export type AvoidRule = { channel: Channel | null; text: string };
@@ -18,7 +18,9 @@ export type CheckKind =
   | "wrong_name"
   | "missing_ask"
   | "too_many_asks"
-  | "avoid";
+  | "avoid"
+  | "pressure"
+  | "repeat";
 
 export type DraftIssue = {
   id: string;
@@ -60,6 +62,9 @@ export type CheckInput = {
   noteLimit: number;
   personName: string;
   avoid: AvoidRule[];
+  kind?: DraftKind;
+  /** Messages already sent to this person, oldest first. */
+  alreadySent?: DraftText[];
 };
 
 const EMAIL_SOFT_MAX_WORDS = 150;
@@ -163,7 +168,7 @@ function checkLength(channel: Channel, draft: DraftText, noteLimit: number): Dra
     issues.push({
       id: "length-email",
       kind: "length",
-      message: `Long for a first email (${words} words; aim for about 75–125).`,
+      message: `Long for an email (${words} words; aim for about 75–125).`,
       fixInstruction: "Tighten this email to around 75–125 words while keeping the specific reason and ask.",
     });
   }
@@ -323,7 +328,7 @@ export function parseAvoidRules(rules: AvoidRule[], channel: Channel): ParsedAvo
       const phrase = m[1]!.trim();
       if (phrase.length < 2) continue;
       foundQuote = true;
-      const flexible = escapeRegex(phrase).replace(/\\ /g, "\\s+");
+      const flexible = escapeRegex(phrase).replace(/\\ /g, "\\s+").replace(/['’]/g, "['’]");
       const boundary = /^[A-Za-z0-9]/.test(phrase) && /[A-Za-z0-9]$/.test(phrase);
       add(phrase, new RegExp(boundary ? `\\b${flexible}\\b` : flexible, "i"));
     }
@@ -336,6 +341,14 @@ export function parseAvoidRules(rules: AvoidRule[], channel: Channel): ParsedAvo
     }
     if (/\bem[- ]?dash(?:es)?\b/i.test(avoidSide)) {
       add("—", /—|--/, "em dash (—)");
+      continue;
+    }
+
+    // Such as "Never open with I hope you're well", where what follows is always the exact words.
+    const placed = /^(?:never|don['’]?t|do\s+not|avoid)\s+(?:open(?:ing)?|start(?:ing)?|begin(?:ning)?|end(?:ing)?|clos(?:e|ing)|sign(?:ing)?\s+off)\s+with\s+(.{2,50}?)[.!]?$/i.exec(avoidSide.trim());
+    if (placed && !/^(?:a|an|any|the|your|formal|generic|long|exclamation|questions?|compliments?|flattery)\b/i.test(placed[1]!)) {
+      const phrase = placed[1]!.trim();
+      add(phrase, new RegExp(`\\b${escapeRegex(phrase).replace(/\\ /g, "\\s+").replace(/['’]/g, "['’]")}\\b`, "i"));
       continue;
     }
 
@@ -383,14 +396,93 @@ function checkAvoidList(draft: DraftText, channel: Channel, avoid: AvoidRule[]):
   return issues;
 }
 
+/** Phrases that chase, blame or fill space in a follow-up. */
+const PRESSURE: RegExp[] = [
+  /\b(?:just\s+)?bump(?:ing)?\s+(?:this|my|up)\b/i,
+  /\b(?:just\s+)?(?:circling|circle|looping|loop)\s+back\b/i,
+  /\bjust\s+(?:checking|following|wanted\s+to\s+(?:check|follow))\b/i,
+  /\bchecking\s+in\b/i,
+  /\bfollow(?:ing)?[- ]up\s+(?:on|with|to|about)\b/i,
+  /\b(?:float(?:ing)?|push(?:ing)?|mov(?:e|ing))\s+this\s+(?:back\s+)?(?:to|up)\b/i,
+  /\b(?:top|back\s+to\s+the\s+top)\s+of\s+your\s+inbox\b/i,
+  /\bin\s+case\s+(?:you\s+missed|(?:it|this|my\s+\w+)\s+(?:got|was|slipped))\b/i,
+  /\b(?:haven['’]?t|have\s+not|didn['’]?t|did\s+not|never)\s+(?:heard?|gott?en|get|received?)\s+(?:back|a\s+(?:reply|response)|from\s+you)\b/i,
+  /\b(?:did|have)\s+you\s+(?:see|seen|get|gotten|read|receive|received)\s+(?:my|this|the)\b/i,
+  /\b(?:still\s+waiting|(?:second|third|last|final)\s+(?:attempt|try|email|message))\b/i,
+  /\bper\s+my\s+(?:last|previous|earlier)\b/i,
+];
+
+function checkPressure({ body }: DraftText): DraftIssue[] {
+  return PRESSURE.flatMap((pattern) => {
+    const match = pattern.exec(body);
+    return match ? [match] : [];
+  })
+    .slice(0, 1)
+    .map((match) => ({
+      id: "pressure",
+      kind: "pressure" as const,
+      message: `"${match[0]}" can read as a nudge. Give them something new instead.`,
+      highlight: { field: "body" as const, start: match.index, end: match.index + match[0].length, text: match[0] },
+      fixInstruction: `Rewrite this without "${match[0]}", and without mentioning that they haven't answered.`,
+    }));
+}
+
+const REPEAT_WORDS = 6;
+const wordsOf = (text: string) => text.toLowerCase().replace(/[’']/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Flags a follow-up that isn't shorter than the first message, or reuses its wording. */
+function checkAgainstSent(draft: DraftText, alreadySent: DraftText[]): DraftIssue[] {
+  const issues: DraftIssue[] = [];
+  const first = countWords(alreadySent[0]?.body ?? "");
+  const words = countWords(draft.body);
+  if (first > 0 && words >= first) {
+    issues.push({
+      id: "length-follow-up",
+      kind: "length",
+      message: `Not shorter than your first message (${words} words; that one had ${first}).`,
+      fixInstruction: `Make this clearly shorter than ${first} words. Keep the ask.`,
+    });
+  }
+  const runs = new Set(
+    alreadySent.flatMap(({ body }) => {
+      const all = wordsOf(body);
+      return all.slice(0, Math.max(0, all.length - REPEAT_WORDS + 1)).map((_, i) => all.slice(i, i + REPEAT_WORDS).join(" "));
+    }),
+  );
+  const repeated = splitSentencesWithOffsets(draft.body).find(({ text }) => {
+    const all = wordsOf(text);
+    return all.some((_, i) => i + REPEAT_WORDS <= all.length && runs.has(all.slice(i, i + REPEAT_WORDS).join(" ")));
+  });
+  if (repeated) {
+    issues.push({
+      id: "repeat",
+      kind: "repeat",
+      message: "You already said this in an earlier message.",
+      highlight: { field: "body", ...repeated },
+      fixInstruction: "Say this in a new way that doesn't repeat the earlier message.",
+    });
+  }
+  return issues;
+}
+
 /** Runs all instant code checks on a draft. Safe to call on every keystroke. */
-export function runInstantChecks({ channel, draft, noteLimit, personName, avoid }: CheckInput): DraftIssue[] {
+export function runInstantChecks({
+  channel,
+  draft,
+  noteLimit,
+  personName,
+  avoid,
+  kind = "first",
+  alreadySent = [],
+}: CheckInput): DraftIssue[] {
   if (!draft.body.trim() && !draft.subject.trim()) return [];
   return [
     ...checkLength(channel, draft, noteLimit),
     ...checkPlaceholders(draft, channel),
     ...checkWrongName(draft, personName),
-    ...checkAsks(draft),
+    // Answers and thank-you notes don't need to ask for anything.
+    ...(kind === "first" || kind === "follow_up" ? checkAsks(draft) : []),
+    ...(kind === "follow_up" ? [...checkPressure(draft), ...checkAgainstSent(draft, alreadySent)] : []),
     ...checkAvoidList(draft, channel, avoid),
   ];
 }

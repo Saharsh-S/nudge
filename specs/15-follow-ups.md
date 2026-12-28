@@ -18,10 +18,10 @@
 - Calendar access
 
 ## Done when
-- [ ] Due dates skip weekends, proven by tests
-- [ ] A person who replied never appears as due
+- [x] Due dates skip weekends, proven by tests
+- [x] A person who replied never appears as due
 - [ ] Follow-ups are in your voice and pass the draft checks
-- [ ] Thank-you notes use only details you typed
+- [x] Thank-you notes use only details you typed
 
 ## Try it
 1. Set one contact as sent last week and check that it is due.
