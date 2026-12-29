@@ -126,6 +126,7 @@ export async function createBackup(
       fs.rmSync(tempPath, { force: true });
       throw new Error("The backup file failed integrity checks, so it wasn't kept.");
     }
+    fs.rmSync(targetPath, { force: true });
     fs.renameSync(tempPath, targetPath);
     pruneBackups(dbFile, maxKeep);
     const stat = fs.statSync(targetPath);

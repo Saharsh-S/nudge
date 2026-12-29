@@ -337,6 +337,7 @@ function openPanel(tab?: Tab) {
   }
   if (tab) panel.webContents.send("open-tab", tab);
   if (!panel.isVisible()) placePanel();
+  panel.moveTop();
   panel.show();
   panel.focus();
 }
