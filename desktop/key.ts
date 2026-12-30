@@ -14,6 +14,9 @@ const KEY_FILES: Record<Provider, string> = {
   gemini: "gemini-key",
 };
 
+/** Google now gives out keys starting with "AQ.". Older ones start with "AIza". */
+const GEMINI_KEY = /^(AQ\.|AIza)[\w.-]+$/;
+
 const keyFile = (provider: Provider) => path.join(app.getPath("userData"), KEY_FILES[provider]);
 
 /** Reads a saved key for one provider. Encrypted by the system: Keychain on Mac, DPAPI on Windows. */
@@ -53,8 +56,8 @@ export async function connect(ai: AiClients, input: string, provider: Provider =
   if (provider === "openai" && !/^sk-[\w-]+$/.test(key)) {
     return "That doesn't look like an OpenAI API key. It should start with sk-.";
   }
-  if (provider === "gemini" && !/^AIza[\w-]+$/.test(key)) {
-    return "That doesn't look like a Gemini API key. It should start with AIza.";
+  if (provider === "gemini" && !GEMINI_KEY.test(key)) {
+    return "That doesn't look like a Gemini API key. It should start with AQ. or AIza.";
   }
 
   try {

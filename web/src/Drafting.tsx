@@ -531,7 +531,11 @@ export function Drafting({
     return () => window.removeEventListener("wheel", stop);
   }, []);
   useEffect(() => {
-    if (following.current) section.current?.scrollIntoView({ block: "start" });
+    if (!following.current) return;
+    section.current?.scrollIntoView({ block: "start" });
+    // A long message in a small panel: the newest words matter more than the heading.
+    const hidden = (bodyInput.current?.getBoundingClientRect().bottom ?? 0) + 12 - window.innerHeight;
+    if (hidden > 0) window.scrollBy(0, hidden);
   }, [live, draft?.id]);
 
   const shown = live ?? draft;

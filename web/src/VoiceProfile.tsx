@@ -14,7 +14,7 @@ import {
 } from "../../server/profileTypes.ts";
 import type { Sample } from "../../server/routes/samples.ts";
 import { AiErrorNotice } from "./AiErrorNotice.tsx";
-import { agent } from "./agent.ts";
+import { agent, confirmed } from "./agent.ts";
 import { api } from "./api.ts";
 import { Rules } from "./Rules.tsx";
 import { ConnectClaude } from "./ConnectClaude.tsx";
@@ -68,7 +68,7 @@ export function VoiceProfile({ samples, connected, onConnected }: Props) {
 
   function reset() {
     const question = "Delete your voice profile and every saved version? Your samples stay. This can't be undone.";
-    if (window.confirm(question)) void run(() => api("DELETE", "/api/profile"));
+    if (confirmed(question)) void run(() => api("DELETE", "/api/profile"));
   }
 
   if (!state) return error ? <ErrorText text={error} /> : null;
@@ -175,7 +175,7 @@ function DraftReview({
   const undecided = draft.traits.filter((trait) => trait.status === "pending").length;
 
   function discard() {
-    if (window.confirm("Discard this version, including the choices you made in it?")) {
+    if (confirmed("Discard this version, including the choices you made in it?")) {
       void run(() => api("DELETE", "/api/profile/draft"));
     }
   }

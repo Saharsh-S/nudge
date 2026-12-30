@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("agent", {
   onChange: channel("change"),
   onBlobState: channel("blob-state"),
   hidePanel: () => ipcRenderer.send("hide-panel"),
+  asking: (asking) => ipcRenderer.send("asking", asking === true),
   readCopied: () => ipcRenderer.invoke("read-copied"),
   copy: (text) => ipcRenderer.invoke("copy", String(text)),
   copyText: (text) => ipcRenderer.invoke("copy-text", String(text)),

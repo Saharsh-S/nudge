@@ -211,6 +211,36 @@ async function run() {
   await until(() => js(blob, `document.querySelector(".stage").dataset.side === "left"`));
   check("near the left edge, everything flips to stay on screen", blob.getBounds().x >= area.x && panel.getBounds().x > blob.getBounds().x + 100);
 
+  // Moving the panel, and getting it out of the way
+  const reopenByBlob = async () => {
+    await js(blob, "window.agent.blob.down()");
+    await js(blob, "window.agent.blob.up()");
+    await until(() => panel.isVisible() && panel.isFocused());
+  };
+  check("there's an empty strip to drag it by", await js(panel, `document.elementFromPoint(innerWidth / 2, 10).className === "bar"`));
+  const dropped = { x: area.x + 260, y: area.y + 30 };
+  panel.setPosition(dropped.x, dropped.y);
+  panel.focus();
+  await until(() => panel.isFocused());
+  const other = new BrowserWindow({ width: 200, height: 120 });
+  await js(panel, "window.agent.asking(true)");
+  other.focus();
+  await until(() => !panel.isFocused());
+  await sleep(300);
+  check("a pop-up question doesn't put it away", panel.isVisible());
+  await js(panel, "window.agent.asking(false)");
+  panel.focus();
+  await until(() => panel.isFocused());
+  await sleep(400);
+  other.focus();
+  await until(() => !panel.isVisible());
+  check("clicking somewhere else puts it away", true);
+  other.destroy();
+  await sleep(300);
+  await reopenByBlob();
+  const back = panel.getBounds();
+  check("it comes back where you dragged it", Math.abs(back.x - dropped.x) <= 2 && Math.abs(back.y - dropped.y) <= 2);
+
   // Setting up, guided by the blob
   await click("I understand");
   await says(blob, "Paste 5 messages");

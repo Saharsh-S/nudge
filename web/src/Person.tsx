@@ -15,7 +15,7 @@ import {
   type TrackerDetail,
 } from "../../server/trackerTypes.ts";
 import { AiErrorNotice } from "./AiErrorNotice.tsx";
-import { agent } from "./agent.ts";
+import { agent, confirmed } from "./agent.ts";
 import { api } from "./api.ts";
 import { Blob } from "./Blob.tsx";
 import { ConnectClaude } from "./ConnectClaude.tsx";
@@ -217,7 +217,7 @@ export function Person({ copied, touched, setup, openRequest, onConnected, onOpe
   }
 
   async function remove({ id, name }: Prospect) {
-    if (!window.confirm(`Delete ${name || "this person"} and what you saved about them? This can't be undone.`)) return;
+    if (!confirmed(`Delete ${name || "this person"} and what you saved about them? This can't be undone.`)) return;
     try {
       await api("DELETE", `/api/prospects/${id}`);
       start(null);

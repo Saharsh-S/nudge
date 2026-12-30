@@ -18,6 +18,8 @@ export type AgentBridge = {
   onChange: (listener: () => void) => () => void;
   onBlobState: (listener: (state: BlobState) => void) => () => void;
   hidePanel: () => void;
+  /** A pop-up question takes the keyboard. This keeps the panel open while it does. */
+  asking: (asking: boolean) => void;
   /** What's on the clipboard. Only for when the user presses "Use what I copied". */
   readCopied: () => Promise<string>;
   /** Puts text on the clipboard, then hides the panel so it can be pasted straight away. */

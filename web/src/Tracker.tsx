@@ -15,6 +15,7 @@ import { type DraftKind, KIND_LABELS } from "../../server/draftTypes.ts";
 import { type FollowUpList, type FollowUpSettings, localDate } from "../../server/followUpTypes.ts";
 import type { Tab } from "../../server/nextStepTypes.ts";
 import type { Setup } from "../../server/routes/samples.ts";
+import { confirmed } from "./agent.ts";
 import { api } from "./api.ts";
 import { Conversation, DueList, type Move } from "./FollowUps.tsx";
 
@@ -160,7 +161,7 @@ export function Tracker({
 
   async function undoEvent(eventId: number) {
     const attached = detail?.notes.some((note) => note.eventId === eventId);
-    if (attached && !window.confirm("This also removes the text you saved with it. Undo it?")) return;
+    if (attached && !confirmed("This also removes the text you saved with it. Undo it?")) return;
     setBusy(true);
     setError("");
     try {

@@ -66,7 +66,7 @@ export const PROVIDER_CATALOG: Record<Provider, ProviderMeta> = {
     label: "Gemini",
     vendor: "Google",
     envVar: "GEMINI_API_KEY",
-    keyPlaceholder: "AIza…",
+    keyPlaceholder: "AQ.… or AIza…",
     keyUrl: "https://aistudio.google.com/apikey",
     keyUrlLabel: "aistudio.google.com",
     defaultModel: "gemini-2.5-flash",

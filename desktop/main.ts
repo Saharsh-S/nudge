@@ -27,7 +27,7 @@ import { loadSettings, type Settings, saveSettings } from "./settings.ts";
 const mac = process.platform === "darwin";
 /** Tried in order, because another app may already own one. */
 const SHORTCUTS = ["CommandOrControl+Shift+Space", "CommandOrControl+Alt+Shift+C"];
-const PANEL = { width: 400, height: 620 };
+const PANEL = { width: 360, height: 540 };
 /** The blob's window also holds its speech bubble. The empty part lets clicks through. */
 const BLOB = { width: 340, height: 132 };
 /** From the blob's center to the nearest edges of its window. Must match blob.css. */
@@ -43,6 +43,11 @@ let settings: Settings = {};
 let spot: Point;
 let shortcut = "";
 let quitting = false;
+let openedAt = 0;
+/** Where the panel was last put by the app. Anywhere else means the user moved it. */
+let placed: Point = { x: 0, y: 0 };
+/** Pop-ups and save windows that have the keyboard. The panel stays open behind them. */
+let holds = 0;
 let lastCopied = "";
 
 if (app.requestSingleInstanceLock()) {
@@ -155,14 +160,27 @@ function floating(options: BrowserWindowConstructorOptions): BrowserWindow {
 }
 
 function createPanel(): BrowserWindow {
-  const window = floating({ ...PANEL, minWidth: 360, minHeight: 420, title: "CoffeeChat AI" });
+  const window = floating({ ...PANEL, minWidth: 320, minHeight: 380, title: "CoffeeChat AI" });
   window.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();
     window.hide();
   });
   window.on("show", sendBlobState);
+  // Clicking another app puts the panel away, so it's never stuck on top of what you're doing.
+  window.on("blur", () => {
+    // Opening the panel can lose the keyboard for a moment, so check that it's really gone.
+    setTimeout(() => {
+      if (quitting || holds > 0 || window.isDestroyed() || !window.isVisible() || window.isFocused()) return;
+      window.hide();
+    }, Math.max(150, openedAt + 800 - Date.now()));
+  });
+  window.webContents.session.on("will-download", (_event, item) => {
+    holds++;
+    item.once("done", release);
+  });
   window.on("hide", () => {
+    rememberPanel();
     sendBlobState();
     returnKeyboard();
   });
@@ -173,6 +191,9 @@ function createPanel(): BrowserWindow {
   });
   return window;
 }
+
+/** Lets go a little late, so the panel has the keyboard back by then. */
+const release = () => void setTimeout(() => (holds = Math.max(0, holds - 1)), 300);
 
 /**
  * On Mac, an app can keep the keyboard even with no window to type in. Hiding the whole app hands it
@@ -209,6 +230,10 @@ function listen() {
   let drag: { from: Point; spot: Point; moved: boolean; timer: NodeJS.Timeout } | null = null;
 
   ipcMain.on("hide-panel", () => panel.hide());
+  ipcMain.on("asking", (_event, asking: boolean) => {
+    if (asking) holds++;
+    else release();
+  });
   ipcMain.handle("read-copied", async () => (lastCopied = plain(await clipboard.readText())));
   ipcMain.handle("copy", async (_event, text: string) => {
     // Some Windows apps show Mac-style line breaks as one long line.
@@ -235,7 +260,8 @@ function listen() {
   ipcMain.handle("connect", async (_event, key: string, rawProvider?: string) => {
     const provider: Provider =
       rawProvider === "openai" || rawProvider === "gemini" ? rawProvider : "claude";
-    const problem = await connect(server.ai, key, provider);
+    holds++; // The system may ask for permission to store the key.
+    const problem = await connect(server.ai, key, provider).finally(release);
     if (!problem) announceChange();
     return problem;
   });
@@ -268,8 +294,9 @@ function listen() {
     drag = null;
     if (moved) {
       placeBlob();
+      // The panel goes back beside the blob.
+      settings = { ...settings, spot, panelSpot: undefined };
       if (panel.isVisible()) placePanel();
-      settings = { ...settings, spot };
       saveSettings(settings);
     } else if (panel.isVisible()) panel.hide();
     else void openNextStep();
@@ -307,11 +334,38 @@ function placeBlob() {
   sendBlobState();
 }
 
+/** Keeps the panel where the user dragged it. */
+function rememberPanel() {
+  const [x, y] = panel.getPosition() as [number, number];
+  // Scaled Windows screens can be a pixel off.
+  if (Math.abs(x - placed.x) <= 2 && Math.abs(y - placed.y) <= 2) return;
+  placed = { x, y };
+  settings = { ...settings, panelSpot: placed };
+  saveSettings(settings);
+}
+
+function movePanel(x: number, y: number) {
+  panel.setPosition(x, y);
+  const [left, top] = panel.getPosition() as [number, number];
+  placed = { x: left, y: top };
+}
+
+/** Where the user left it, if that's on the same screen as the blob. Otherwise beside the blob. */
 function placePanel() {
   const area = workArea();
   const { width, height } = panel.getBounds();
+  const own = settings.panelSpot;
+  if (own) {
+    const middle = { x: Math.round(own.x + width / 2), y: Math.round(own.y + height / 2) };
+    if (screen.getDisplayNearestPoint(middle).id === screen.getDisplayNearestPoint(spot).id) {
+      return movePanel(
+        clamp(own.x, area.x, area.x + area.width - width),
+        clamp(own.y, area.y, Math.max(area.y, area.y + area.height - height)),
+      );
+    }
+  }
   const x = blobSide() === "right" ? spot.x - REACH - GAP - width : spot.x + REACH + GAP;
-  panel.setPosition(
+  movePanel(
     clamp(x, area.x, area.x + area.width - width),
     clamp(spot.y + REACH - height, area.y, Math.max(area.y, area.y + area.height - height - GAP)),
   );
@@ -337,6 +391,7 @@ function openPanel(tab?: Tab) {
   }
   if (tab) panel.webContents.send("open-tab", tab);
   if (!panel.isVisible()) placePanel();
+  openedAt = Date.now();
   panel.moveTop();
   panel.show();
   panel.focus();

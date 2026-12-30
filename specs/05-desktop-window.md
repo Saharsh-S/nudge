@@ -8,6 +8,7 @@
 - A desktop app for Mac and Windows with one small window that stays on top of other apps, including full-screen ones on Mac
 - A shortcut that works anywhere: Cmd+Shift+Space on Mac, Ctrl+Shift+Space on Windows. If another app already uses it, try a backup and show which one is active
 - Pressing the shortcut opens the window with the text you just copied. Pressing it again, or Esc, hides the window
+- Clicking another app hides the window too, so it never covers what you're doing. A draft being written carries on, and pop-up questions and save windows don't hide it
 - The window appears on the screen you're using and never loses unsaved typing when hidden
 - An icon in the menu bar (Mac) or system tray (Windows) with Open and Quit. Closing the window hides it
 - Your existing screens inside the window, adjusted to fit its narrow width
@@ -26,6 +27,7 @@
 ## Done when
 - [x] The shortcut opens the window over other apps with the copied text
 - [x] Shortcut, Esc and close hide it, and unsaved typing is still there
+- [x] Clicking another window hides it, but a pop-up question doesn't
 - [x] Quit stops everything
 - [x] The window cannot open other websites or use the computer directly
 - [x] Samples and the voice profile work inside it

@@ -8,7 +8,7 @@
   --accent: light-dark(#c4492f, #ff9b78);
   --on-accent: light-dark(#ffffff, #33160d);
   --danger: light-dark(#b3261e, #ff9a90);
-  font: 14px/1.5 ui-rounded, "SF Pro Rounded", "Segoe UI Variable Text", system-ui, sans-serif;
+  font: 13px/1.5 ui-rounded, "SF Pro Rounded", "Segoe UI Variable Text", system-ui, sans-serif;
   background: var(--bg);
   color: var(--ink);
 }
@@ -24,10 +24,28 @@ body {
   z-index: 1;
   display: flex;
   align-items: center;
-  min-height: 52px;
+  min-height: 44px;
   padding: 0 12px 0 16px;
   background: var(--bg);
   -webkit-app-region: drag;
+}
+
+/* An empty strip above the tabs, so there's always somewhere to grab. */
+.bar[data-movable="true"] {
+  padding-top: 22px;
+}
+
+.bar[data-movable="true"]::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 40px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--soft);
+  opacity: 0.5;
+  transform: translateX(-50%);
 }
 
 .bar nav {
@@ -42,7 +60,7 @@ body {
   border-radius: 99px;
   background: none;
   color: var(--soft);
-  font-size: 12.5px;
+  font-size: 12px;
   -webkit-app-region: no-drag;
 }
 
@@ -66,25 +84,25 @@ body {
 main {
   max-width: 34rem;
   margin: 0 auto;
-  padding: 8px 20px 28px;
+  padding: 6px 16px 24px;
 }
 
 h2 {
   margin: 0 0 4px;
-  font-size: 21px;
+  font-size: 18px;
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
 
 h3 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: 14px;
 }
 
 h4 {
   margin: 24px 0 8px;
   color: var(--soft);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -102,7 +120,7 @@ section > h3 {
 
 .note {
   color: var(--soft);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .error-text {
@@ -146,7 +164,7 @@ kbd {
   background: var(--card);
   color: var(--ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -322,7 +340,7 @@ details {
 
 summary {
   color: var(--soft);
-  font-size: 12.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -397,7 +415,7 @@ pre {
 }
 
 .drafting {
-  scroll-margin-top: 56px;
+  scroll-margin-top: 92px;
 }
 
 .drafting h3 {
@@ -479,7 +497,7 @@ button.link {
 .quick button {
   padding: 3px 10px;
   color: var(--soft);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .quick .finish {
@@ -492,7 +510,7 @@ button.link {
   justify-content: space-between;
   gap: 12px;
   margin: 0 0 10px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .selected span {
@@ -581,13 +599,13 @@ button.link {
 .check-ok {
   margin: 0;
   color: var(--soft);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .check-not-checked {
   margin: 4px 0 6px;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .check-list {
@@ -605,7 +623,7 @@ button.link {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--bg);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .check-item.warn {
@@ -812,7 +830,7 @@ button.link {
 }
 
 .backup-name {
-  font-size: 12.5px;
+  font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   overflow-wrap: anywhere;
 }

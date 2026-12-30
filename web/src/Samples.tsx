@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CHANNEL_LABELS } from "../../server/channels.ts";
 import { MIN_SAMPLES } from "../../server/profileTypes.ts";
 import type { Sample } from "../../server/routes/samples.ts";
+import { confirmed } from "./agent.ts";
 import { api } from "./api.ts";
 import { SampleForm } from "./SampleForm.tsx";
 
@@ -48,7 +49,7 @@ function SampleItem({ sample, onChange }: { sample: Sample; onChange: () => Prom
   const [error, setError] = useState("");
 
   async function remove() {
-    if (!window.confirm("Delete this sample? This can't be undone.")) return;
+    if (!confirmed("Delete this sample? This can't be undone.")) return;
     try {
       await api("DELETE", `/api/samples/${sample.id}`);
       await onChange();

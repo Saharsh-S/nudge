@@ -9,6 +9,7 @@
 - A speech bubble that tells you the next step: add samples, connect Claude, learn your voice, review it, or copy someone's profile. It fades after a few seconds and returns when you hover
 - The blob shows when it's thinking
 - Clicking the blob opens the panel beside it. The shortcut still works
+- The panel is small, and can be dragged by the strip at its top. It stays where you leave it until you move the blob
 - A redesigned panel: one thing at a time, few words, no window frame, light and dark
 - An installable app: a `.dmg` for Mac and a `.exe` installer for Windows
 - "Start when I log in" in the menu, off until you turn it on
@@ -27,6 +28,7 @@
 - [x] The blob's advice changes as each step is finished
 - [x] It can be dragged, clicked, hidden and brought back
 - [ ] Empty space around the blob doesn't block clicks on other apps
+- [x] The panel comes back where it was dragged
 - [x] The installed app starts without a terminal and has the existing data
 - [x] The key is never stored as plain text, shown again or logged
 - [x] The installer holds no personal data

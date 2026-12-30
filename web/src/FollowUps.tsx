@@ -13,6 +13,7 @@ import {
 import type { Tab } from "../../server/nextStepTypes.ts";
 import type { Setup } from "../../server/routes/samples.ts";
 import type { TrackerDetail } from "../../server/trackerTypes.ts";
+import { confirmed } from "./agent.ts";
 import { api } from "./api.ts";
 import { Drafting } from "./Drafting.tsx";
 
@@ -229,7 +230,7 @@ export function Conversation({
 
   async function removeNote(id: number, linked: boolean) {
     const also = linked ? " The stage change saved with it goes too." : "";
-    if (!window.confirm(`Remove this text?${also} This can't be undone.`)) return;
+    if (!confirmed(`Remove this text?${also} This can't be undone.`)) return;
     setError("");
     try {
       const next = await api<TrackerDetail>("DELETE", `/api/notes/${id}`);

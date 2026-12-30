@@ -95,7 +95,7 @@ export function App() {
   const ready = setup?.privacyAccepted === true;
   return (
     <>
-      <header className="bar">
+      <header className="bar" data-movable={agent !== undefined}>
         {ready && (
           <nav>
             {(Object.keys(TABS) as Tab[]).map((key) => (
