@@ -69,11 +69,13 @@ export const PROVIDER_CATALOG: Record<Provider, ProviderMeta> = {
     keyPlaceholder: "AQ.… or AIza…",
     keyUrl: "https://aistudio.google.com/apikey",
     keyUrlLabel: "aistudio.google.com",
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-helium",
     models: [
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", note: "Deepest analysis and careful fact-checking" },
-      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", note: "Fast and strong value (free tier friendly)" },
-      { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite", note: "Lightest and quickest" },
+      { id: "gemini-helium", label: "Gemini Helium", note: "Default — fast, smart, and free-tier friendly" },
+      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", note: "Fastest and lowest cost (free-tier friendly)" },
+      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", note: "Strong balanced Flash model" },
+      { id: "gemini-4-neon", label: "Gemini Neon", note: "Frontier speed and writing quality (paid tier)" },
+      { id: "gemini-4-carbon", label: "Gemini Carbon", note: "Deepest reasoning and fact-checking (paid tier)" },
     ],
   },
 };

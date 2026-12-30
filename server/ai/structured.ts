@@ -21,6 +21,8 @@ function cleanJsonSchema(node: unknown, { strictObjects = false } = {}): unknown
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
     if (key === "$schema") continue;
+    if (key === "minimum" && value === Number.MIN_SAFE_INTEGER) continue;
+    if (key === "maximum" && value === Number.MAX_SAFE_INTEGER) continue;
     out[key] = cleanJsonSchema(value, { strictObjects });
   }
   if (strictObjects && out.type === "object" && out.additionalProperties === undefined) {

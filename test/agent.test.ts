@@ -260,11 +260,11 @@ test("switching to Claude Sonnet, ChatGPT (OpenAI), and Gemini routes both strea
   assert.equal(openaiCheck.claims[0]!.supported, true);
   assert.equal(openaiSent.at(-1).response_format.type, "json_schema");
 
-  // 3. Gemini 2.5 Flash streaming + structured fact check
-  assert.equal((await call("PUT", "/agent", { provider: "gemini", model: "gemini-2.5-flash" })).status, 200);
+  // 3. Gemini Helium streaming + structured fact check
+  assert.equal((await call("PUT", "/agent", { provider: "gemini", model: "gemini-helium" })).status, 200);
   const geminiStream = await (await call("POST", "/prospects/1/drafts", { channel: "email" })).text();
   assert.deepEqual(JSON.parse(geminiStream.trim().split("\n").at(-1)!) as DraftEvent, { type: "done" });
-  assert.equal(geminiSent.at(-1).model, "gemini-2.5-flash");
+  assert.equal(geminiSent.at(-1).model, "gemini-helium");
 
   const prospectAfterGemini = (await (await call("GET", "/prospects/1")).json()) as Prospect;
   assert.equal(prospectAfterGemini.drafts[0]!.subject, "Gemini hi");
@@ -294,7 +294,7 @@ test("missing credentials, OpenAI auth failure, and Gemini safety refusal return
   assert.equal(errOpenAI.code, "no_credentials");
   assert.match(errOpenAI.message, /ChatGPT/);
 
-  await call("PUT", "/agent", { provider: "gemini", model: "gemini-2.5-flash" });
+  await call("PUT", "/agent", { provider: "gemini", model: "gemini-helium" });
   const missingGemini = await (await call("POST", "/prospects/1/drafts", { channel: "email" })).text();
   const errGemini = JSON.parse(missingGemini.trim()) as AiError;
   assert.equal(errGemini.code, "no_credentials");
@@ -309,8 +309,23 @@ test("missing credentials, OpenAI auth failure, and Gemini safety refusal return
   assert.equal((JSON.parse(badKeyText.trim()) as AiError).code, "bad_credentials");
 
   s2.geminiState.finishReason = "SAFETY";
-  await s2.call("PUT", "/agent", { provider: "gemini", model: "gemini-2.5-pro" });
+  await s2.call("PUT", "/agent", { provider: "gemini", model: "gemini-3.5-flash-lite" });
   const refusedText = await (await s2.call("POST", "/prospects/1/drafts", { channel: "email" })).text();
   assert.equal((JSON.parse(refusedText.trim().split("\n").at(-1)!) as AiError).code, "refused");
+
+  // Gemini 404 -> not_allowed with safe status logging (never generic unknown).
+  s2.ai.gemini = {
+    models: {
+      async generateContentStream() {
+        const err = Object.assign(new Error("models/gemini-2.5-flash is not found"), { status: 404 });
+        throw err;
+      },
+    },
+  } as unknown as GoogleGenAI;
+  const notFoundText = await (await s2.call("POST", "/prospects/1/drafts", { channel: "email" })).text();
+  const notFoundErr = JSON.parse(notFoundText.trim()) as AiError;
+  assert.equal(notFoundErr.code, "not_allowed");
+  assert.match(notFoundErr.message, /Agent tab/i);
+  assert.match(logs.join("\n"), /\[gemini\] draft failed: not_allowed status=404/);
   s2.db.close();
 });

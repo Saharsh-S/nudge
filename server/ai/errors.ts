@@ -76,21 +76,37 @@ export function explainError(cause: unknown, provider: Provider = "claude"): AiE
   }
 
   // Google GenAI (Gemini)
-  if (cause instanceof GeminiApiError) {
-    if (cause.status === 401 || (cause.status === 400 && /api[_ ]?key/i.test(cause.message))) {
+  const geminiStatus =
+    cause instanceof GeminiApiError
+      ? cause.status
+      : provider === "gemini" && cause && typeof cause === "object" && "status" in cause && typeof cause.status === "number"
+        ? cause.status
+        : null;
+  const geminiMessage = cause instanceof Error ? cause.message : "";
+  if (geminiStatus !== null) {
+    if (geminiStatus === 401 || (geminiStatus === 400 && /api[_ ]?key/i.test(geminiMessage))) {
       return error("bad_credentials", "Gemini didn't accept your API key. Check it at aistudio.google.com.");
     }
-    if (cause.status === 403) {
-      return error("not_allowed", "Your Gemini API key doesn't have access to this model.");
+    if (geminiStatus === 403) {
+      return error(
+        "not_allowed",
+        "Your Gemini API key doesn't have access to this model (some models require billing). Try Gemini Helium or 3.5 Flash-Lite in the Agent tab.",
+      );
     }
-    if (cause.status === 429) {
+    if (geminiStatus === 404) {
+      return error(
+        "not_allowed",
+        "That Gemini model isn't available on your account or has been retired. Try Gemini Helium or 3.5 Flash-Lite in the Agent tab.",
+      );
+    }
+    if (geminiStatus === 429) {
       return error("rate_limited", "Gemini rate limit reached. Wait a moment, then retry.");
     }
-    if (cause.status === 503 || cause.status === 500) {
+    if (geminiStatus === 500 || geminiStatus === 502 || geminiStatus === 503 || geminiStatus === 504) {
       return error("busy", "Gemini is busy right now. Retry in a moment.");
     }
-    if (cause.status === 400) {
-      return error("rejected", "Gemini couldn't accept this request. Try another model or rewording it.");
+    if (geminiStatus === 400) {
+      return error("rejected", "Gemini couldn't accept this request. Try another model in the Agent tab or retry.");
     }
   }
 
