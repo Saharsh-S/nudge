@@ -34,7 +34,11 @@ export function logFailure(task: Task, cause: unknown, provider: Provider = "cla
     cause instanceof Anthropic.APIError || cause instanceof OpenAI.APIError
       ? (cause.requestID ?? "none")
       : "none";
-  const line = `[${provider}] ${task} failed: ${error.code} (request ${id})`;
+  const status =
+    cause && typeof cause === "object" && "status" in cause && typeof cause.status === "number"
+      ? ` status=${cause.status}`
+      : "";
+  const line = `[${provider}] ${task} failed: ${error.code}${status} (request ${id})`;
   console.error(line);
   logSink?.("error", line);
   return error;
